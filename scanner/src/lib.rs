@@ -405,7 +405,10 @@ fn walk_dir(
         let name = entry.file_name().to_string_lossy().to_string();
 
         if path.is_dir() {
-            if matches!(name.as_str(), ".git" | "target" | "node_modules" | "_Old" | "_Trash" | "90_Trash") {
+            if matches!(
+                name.as_str(),
+                ".git" | "target" | "node_modules" | "bin" | "obj" | "__pycache__" | ".pytest_cache" | "_Old" | "_Trash" | "90_Trash"
+            ) {
                 continue;
             }
             walk_dir(root, &path, active_user, scanned_files, findings)?;
