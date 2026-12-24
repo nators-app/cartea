@@ -1,0 +1,51 @@
+name: Cartea Pure Rust, Multi-Language Adapters & Security Gate
+
+on:
+  push:
+    branches: [ main, 'feat/**' ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  rust-adapters-and-security-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout full history for secret scan
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install .NET 8 SDK for C# adapter verification
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build & test all Pure Rust crates and Rust adapter
+        run: |
+          cargo build --workspace --release
+          cargo test --workspace --release
+          ./target/release/cartea-find --sec-selftest
+
+      - name: Test Python zero-dependency host adapter
+        env:
+          CARTEA_BIN_DIR: ${{ github.workspace }}/target/release
+        run: |
+          python3 -m unittest discover -s adapters/python/tests -v
+
+      - name: Build & test C# (.NET / Unity) zero-dependency host adapter
+        env:
+          CARTEA_BIN_DIR: ${{ github.workspace }}/target/release
+        run: |
+          dotnet build adapters/csharp/CarteaAdapter.csproj -c Release
+          dotnet run --project adapters/csharp/Tests/CarteaAdapter.Tests.csproj -c Release
+
+      - name: Scan entire repository and Git commit history for secrets & OS paths
+        run: |
+          ./target/release/pioneer-sec-audit scan . --git-history

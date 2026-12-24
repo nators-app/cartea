@@ -1,0 +1,37 @@
+# Rust build outputs
+/target/
+**/target/
+
+# Secrets, keys & local configs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.kdbx
+*credential*
+*secret*.json
+*token*.json
+
+# Local runtime databases & binaries
+*.db
+*.sqlite
+*.sqlite3
+*.exe
+*.dll
+*.pdb
+*.zip
+
+# Python / C# / OS caches
+__pycache__/
+*.pyc
+.pytest_cache/
+bin/
+obj/
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
+_Old/

@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 480" width="1120" height="480" role="img" aria-label="Cartea and Cartea Finder Architecture">
+  <defs>
+    <style>
+      .bg { fill: #F8F6F1; }
+      .card { fill: #FFFFFF; stroke: #D8D2C5; stroke-width: 1.5; rx: 12; }
+      .dark { fill: #181A1F; stroke: #2D3139; stroke-width: 1.5; rx: 12; }
+      .pill-teal { fill: #E6F5F2; stroke: #0D9488; stroke-width: 1.2; rx: 6; }
+      .pill-amber { fill: #FEF4E6; stroke: #B76E14; stroke-width: 1.2; rx: 6; }
+      .pill-green { fill: #EAF6EF; stroke: #1E7A56; stroke-width: 1.2; rx: 6; }
+      .pill-red { fill: #FDECEC; stroke: #C0392B; stroke-width: 1.2; rx: 6; }
+      .t-hdr { font: 700 20px 'Segoe UI', system-ui, sans-serif; fill: #181A1F; }
+      .t-sub { font: 500 13px 'Segoe UI', system-ui, sans-serif; fill: #5A554C; }
+      .t-box { font: 700 15px 'Segoe UI', system-ui, sans-serif; fill: #181A1F; }
+      .t-box-w { font: 700 15px 'Segoe UI', system-ui, sans-serif; fill: #F8F6F1; }
+      .t-sm { font: 500 12px 'Consolas', 'SFMono-Regular', monospace; fill: #33302B; }
+      .t-sm-w { font: 500 12px 'Consolas', 'SFMono-Regular', monospace; fill: #CBD5E1; }
+      .t-tag-t { font: 700 11px 'Consolas', monospace; fill: #0F766E; }
+      .t-tag-a { font: 700 11px 'Consolas', monospace; fill: #9A5B0D; }
+      .t-tag-g { font: 700 11px 'Consolas', monospace; fill: #186346; }
+      .t-tag-r { font: 700 11px 'Consolas', monospace; fill: #A93226; }
+      .edge { stroke: #0D9488; stroke-width: 2.2; fill: none; }
+      .edge-d { stroke: #94A3B8; stroke-width: 1.5; stroke-dasharray: 4 4; fill: none; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1120" height="480" rx="14"/>
+
+  <text class="t-hdr" x="36" y="44">Cartea v0.3.0 + Cartea Finder v0.1.2 (Pure Rust stdlib · Zero External Crates · MIT)</text>
+  <text class="t-sub" x="36" y="68">Offline Neuron-Synapse Knowledge Map Builder + 4-Layer Security-Hardened Search Exit + Rust / Python / C# Host Adapters</text>
+
+  <!-- Step 1: Project Folders -->
+  <rect class="card" x="36" y="96" width="228" height="348"/>
+  <text class="t-box" x="54" y="126">1. Project Docs &amp; Partitions</text>
+  <rect class="pill-teal" x="54" y="144" width="192" height="46"/>
+  <text class="t-tag-t" x="66" y="163">s-00 / m-01..09 (open)</text>
+  <text class="t-sm" x="66" y="180">auth-spec.md · db-ddl.md</text>
+  <rect class="pill-amber" x="54" y="202" width="192" height="46"/>
+  <text class="t-tag-a" x="66" y="221">q-02 (gated_observation)</text>
+  <text class="t-sm" x="66" y="238">benchmark-notes.md</text>
+  <rect class="pill-red" x="54" y="260" width="192" height="52"/>
+  <text class="t-tag-r" x="66" y="279">q-01 (bbb_sealed · blocked)</text>
+  <text class="t-sm" x="66" y="296">.env · *.pem · sealed vault</text>
+  <text class="t-sub" x="54" y="344">Per-sheet SHA-256</text>
+  <text class="t-sub" x="54" y="364">Section line spans (a-b)</text>
+  <text class="t-sub" x="54" y="384">Blood-Brain Barrier (BBB)</text>
+  <text class="t-sub" x="54" y="404">100% local · zero cloud upload</text>
+
+  <!-- Step 2: Cartea Map Engine -->
+  <rect class="dark" x="304" y="96" width="256" height="348"/>
+  <text class="t-box-w" x="322" y="126">2. Cartea Map Builder</text>
+  <text class="t-sm-w" x="322" y="148">cartea (Studio/MCP) · v0.3.0</text>
+  <text class="t-sm-w" x="322" y="166">cartea-standalone   · v0.2.0</text>
+  <circle cx="354" cy="222" r="9" fill="#38BDF8"/>
+  <circle cx="432" cy="206" r="9" fill="#38BDF8"/>
+  <circle cx="506" cy="226" r="9" fill="#38BDF8"/>
+  <circle cx="386" cy="282" r="8" fill="#2DD4BF"/>
+  <circle cx="476" cy="282" r="8" fill="#2DD4BF"/>
+  <circle cx="432" cy="340" r="10" fill="#10B981"/>
+  <line x1="354" y1="222" x2="386" y2="282" stroke="#38BDF8" stroke-width="1.6"/>
+  <line x1="432" y1="206" x2="386" y2="282" stroke="#38BDF8" stroke-width="1.6"/>
+  <line x1="432" y1="206" x2="476" y2="282" stroke="#38BDF8" stroke-width="1.6"/>
+  <line x1="506" y1="226" x2="476" y2="282" stroke="#38BDF8" stroke-width="1.6"/>
+  <line x1="386" y1="282" x2="432" y2="340" stroke="#10B981" stroke-width="2"/>
+  <line x1="476" y1="282" x2="432" y2="340" stroke="#10B981" stroke-width="2"/>
+  <text class="t-sm-w" x="322" y="384">Output: cartea.map.json</text>
+  <text class="t-sm-w" x="322" y="404">Format: cartea-generic-map-v1</text>
+  <text class="t-sm-w" x="322" y="424">WebUI + synapse-trace + CLI</text>
+
+  <!-- Step 3: Cartea Finder -->
+  <rect class="card" x="600" y="96" width="244" height="348"/>
+  <text class="t-box" x="618" y="126">3. Cartea Finder (Exit)</text>
+  <rect class="pill-green" x="618" y="142" width="208" height="28"/>
+  <text class="t-tag-g" x="628" y="160">cartea-find v0.1.2 · RRF</text>
+  <text class="t-sub" x="618" y="192">5-Way RRF Fusion:</text>
+  <text class="t-sm" x="618" y="212">line · section · map term</text>
+  <text class="t-sm" x="618" y="230">rare word · clause split</text>
+  <rect class="pill-teal" x="618" y="248" width="208" height="114"/>
+  <text class="t-tag-t" x="628" y="268">4-Layer Shield (cartea-sec/1)</text>
+  <text class="t-sm" x="628" y="288">L0: Root/Device/Seal Block</text>
+  <text class="t-sm" x="628" y="306">L1: Bidi &amp; Zero-Width Strip</text>
+  <text class="t-sm" x="628" y="324">L2: Pre-Index Key/PII Mask</text>
+  <text class="t-sm" x="628" y="342">L3/L4: Inject &amp; URL Defang</text>
+  <text class="t-sm" x="618" y="388">Contract: cartea-find/adapter-1</text>
+  <text class="t-sm" x="618" y="408">Self-test: 27/27 Canary Gates</text>
+
+  <!-- Step 4: Host Adapters -->
+  <rect class="card" x="884" y="96" width="200" height="348"/>
+  <text class="t-box" x="902" y="126">4. Host Adapters</text>
+  <rect class="pill-teal" x="902" y="146" width="164" height="62"/>
+  <text class="t-tag-t" x="914" y="166">Rust (adapters/rust)</text>
+  <text class="t-sm" x="914" y="185">stdlib · forbid(unsafe)</text>
+  <text class="t-sm" x="914" y="200">timeout + fallback</text>
+  <rect class="pill-green" x="902" y="220" width="164" height="62"/>
+  <text class="t-tag-g" x="914" y="240">Python (adapters/python)</text>
+  <text class="t-sm" x="914" y="259">Python 3.9+ stdlib</text>
+  <text class="t-sm" x="914" y="274">AI Agent / MCP ready</text>
+  <rect class="pill-amber" x="902" y="294" width="164" height="62"/>
+  <text class="t-tag-a" x="914" y="314">C# (adapters/csharp)</text>
+  <text class="t-sm" x="914" y="333">.NET 8 &amp; Unity BCL</text>
+  <text class="t-sm" x="914" y="348">async cancellation</text>
+  <text class="t-sub" x="902" y="384">shell=False · "--" argv</text>
+  <text class="t-sub" x="902" y="404">Zero external packages</text>
+
+  <!-- Connectors -->
+  <line class="edge" x1="264" y1="260" x2="298" y2="260" marker-end="url(#arrow)"/>
+  <line class="edge" x1="560" y1="260" x2="594" y2="260" marker-end="url(#arrow)"/>
+  <line class="edge" x1="844" y1="260" x2="878" y2="260" marker-end="url(#arrow)"/>
+</svg>

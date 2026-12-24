@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "engine_rust",
+    "standalone_cli",
+    "find_cli",
+    "scanner",
+    "adapters/rust",
+]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+debug = false

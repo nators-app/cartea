@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PackageId>Cartea.Adapter</PackageId>
+    <Version>0.1.2</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Zero-dependency C# (.NET and Unity compatible) host adapter for Cartea and Cartea Finder.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="CarteaAdapter.cs" />
+  </ItemGroup>
+</Project>
