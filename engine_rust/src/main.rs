@@ -1,7 +1,9 @@
 use cartea::generic_map::{
-    compile_generic_map_in_root, compile_generic_studio_bundle, render_generic_map_studio_html,
+    compile_generic_map_in_root, compile_generic_studio_bundle, render_generic_map_report_md,
+    render_generic_map_studio_html,
 };
 use cartea::json_min::{json_escape, parse_json, JsonVal};
+use cartea::map_guard::{write_out, MapGuard};
 use cartea::sha256_min::generate_os_random_token;
 use cartea::{
     build_atlas_index_json, discover_relative_layout_with_source, infer_partition_and_synapse,
@@ -68,9 +70,9 @@ fn resolve_generic_dirs(
 }
 
 /// Copies a JSON file into the map folder with credential-shaped values masked.
-fn copy_masked(from: &Path, to: &Path) {
+fn copy_masked(guard: &MapGuard, from: &Path, to: &Path) {
     if let Ok(text) = fs::read_to_string(from) {
-        let _ = fs::write(to, guard_rendered_json(&text).0);
+        let _ = write_out(to, guard_rendered_json(&guard.clean_json(&text)).0);
     }
 }
 
@@ -92,23 +94,31 @@ fn load_or_compile_generic_studio(
         .map(|s| s.to_string())
         .unwrap_or(default_title);
 
+    let guard = MapGuard::for_scan_under(allowed_root, &scan_dir)?;
     let existing_map_file = out_dir.join("cartea.map.json");
     if !force_rebuild && src_hint.is_none() && existing_map_file.is_file() {
         if let Ok(existing_json) = fs::read_to_string(&existing_map_file) {
-            if parse_json(&existing_json).is_ok() {
-                // secret_guard: a map made by an earlier build may still carry a credential.
-                // It is shown masked; the file itself changes only when the map is rebuilt.
-                let (shown, hits) = guard_rendered_json(&existing_json);
-                if hits > 0 {
-                    eprintln!("[secret_guard] {}: {} credential-shaped value(s) masked. Rebuild this map.", existing_map_file.display(), hits);
-                }
-                return Ok((shown, title));
+            // 같은 규칙 · 같은 제외 목록으로 지은 깨끗한 지도만 다시 쓴다. 화면과 보고서는 새로 쓴다.
+            if guard.can_reuse(&existing_json) {
+                let _ = write_out(
+                    out_dir.join("index.latest.html"),
+                    render_generic_map_studio_html(&existing_json, &title, None),
+                );
+                let _ = write_out(
+                    out_dir.join("CARTEA_REPORT.latest.md"),
+                    render_generic_map_report_md(&existing_json, &title),
+                );
+                return Ok((existing_json, title));
             }
         }
     }
 
     let prev_nonempty = if scan_dir == out_dir && src_hint.is_none() && existing_map_file.is_file() {
-        fs::read_to_string(&existing_map_file).ok().map(|txt| guard_rendered_json(&txt).0).filter(|txt| {
+        // An earlier map that these rules did not make is kept only with its credentials masked.
+        fs::read_to_string(&existing_map_file)
+            .ok()
+            .map(|txt| if guard.can_reuse(&txt) { txt } else { guard_rendered_json(&guard.clean_json(&txt)).0 })
+            .filter(|txt| {
             parse_json(txt)
                 .ok()
                 .and_then(|v| v.get("stats").map(|s| s.get_i64("sheets") > 0))
@@ -127,9 +137,9 @@ fn load_or_compile_generic_studio(
             .and_then(|v| v.get("stats").map(|s| s.get_i64("sheets")))
             .unwrap_or(0);
         if new_sheets == 0 {
-            let _ = fs::write(&existing_map_file, &prev_json);
+            let _ = write_out(&existing_map_file, &prev_json);
             let preserved_html = render_generic_map_studio_html(&prev_json, &title, None);
-            let _ = fs::write(out_dir.join("index.latest.html"), preserved_html);
+            let _ = write_out(out_dir.join("index.latest.html"), preserved_html);
             return Ok((prev_json, title));
         }
     }
@@ -168,8 +178,8 @@ fn layout_to_json(l: &DiscoveredLayout) -> String {
 }
 
 fn write_launchers(graph_dir: &Path) -> Result<(), String> {
-    fs::write(graph_dir.join("_Cartea_run.bat"), ASCII_BAT_LAUNCHER).map_err(|e| e.to_string())?;
-    fs::write(graph_dir.join("_Cartea_run.sh"), ASCII_SH_LAUNCHER).map_err(|e| e.to_string())?;
+    write_out(graph_dir.join("_Cartea_run.bat"), ASCII_BAT_LAUNCHER).map_err(|e| e.to_string())?;
+    write_out(graph_dir.join("_Cartea_run.sh"), ASCII_SH_LAUNCHER).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -243,7 +253,8 @@ fn write_anchor_file(
         src_json.join(",\n    "),
         exc_json.join(", ")
     );
-    fs::write(graph_dir.join("cartea.anchor.json"), anchor_json).map_err(|e| e.to_string())
+    let anchor_json = MapGuard::plain().finalize(anchor_json)?;
+    write_out(graph_dir.join("cartea.anchor.json"), anchor_json).map_err(|e| e.to_string())
 }
 
 fn build_agent_entry_json(ver: &str, graph_sha256: &str, meta: &AnchorMeta) -> String {
@@ -282,7 +293,7 @@ fn ensure_starter_builtin_sources(graph_dir: &Path, role: &str) -> Result<(), St
 }
 "#
         };
-        fs::write(&sc_path, starter_schema).map_err(|e| e.to_string())?;
+        write_out(&sc_path, starter_schema).map_err(|e| e.to_string())?;
     }
     if !sl_path.is_file() {
         let starter_slots = if role == "judge_lab" {
@@ -303,7 +314,7 @@ fn ensure_starter_builtin_sources(graph_dir: &Path, role: &str) -> Result<(), St
 }
 "##
         };
-        fs::write(&sl_path, starter_slots).map_err(|e| e.to_string())?;
+        write_out(&sl_path, starter_slots).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -371,9 +382,9 @@ fn init_isolated_map(
     };
 
     let meta = AnchorMeta {
-        map_id: guard_field(map_id, &mut GuardStats::default()),
+        map_id: guard_field(&MapGuard::plain().clean(map_id), &mut GuardStats::default()),
         map_role: map_role.to_string(),
-        map_title: guard_field(map_title, &mut GuardStats::default()),
+        map_title: guard_field(&MapGuard::plain().clean(map_title), &mut GuardStats::default()),
         strict_isolation: true,
         source_dirs_rel: src_list,
         exclude_patterns: exc_list,
@@ -416,11 +427,29 @@ fn set_external_source(allowed_root: &Path, dir_hint: Option<&str>, src_raw: &st
     Ok(())
 }
 
+/// 우리가 만든 사본 폴더(`.Old` · `_builtin_sources`)의 JSON 에 옛 열쇠가 남아 있으면 가려서 다시 쓴다.
+fn scrub_generated(guard: &MapGuard, dir: &Path) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        let is_file = e.file_type().map_or(false, |t| t.is_file());
+        if !is_file || p.extension().and_then(|x| x.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(txt) = fs::read_to_string(&p) {
+            if guard.audit(&txt).is_err() {
+                let _ = write_out(&p, guard.clean_json(&txt));
+            }
+        }
+    }
+}
+
 fn compile_outputs_internal(
     allowed_root: &Path,
     dir_hint: Option<&str>,
     src_hint: Option<&str>,
 ) -> Result<(KnowledgeGraph, DiscoveredLayout, usize), String> {
+    let guard = MapGuard::for_scan(allowed_root)?;
     let layout = resolve_layout(allowed_root, dir_hint, src_hint)?;
     let graph = KnowledgeGraph::load_from_layout(&layout)?;
     let out_dir = resolve_sandboxed_path(allowed_root, &layout.graph_dir)?;
@@ -430,18 +459,20 @@ fn compile_outputs_internal(
     if prev_graph.is_file() {
         let old_dir = out_dir.join(".Old");
         let _ = fs::create_dir_all(&old_dir);
-        copy_masked(&prev_graph, &old_dir.join("graph.prev.json"));
+        copy_masked(&guard, &prev_graph, &old_dir.join("graph.prev.json"));
+        scrub_generated(&guard, &old_dir);
     }
 
     let builtin_dir = out_dir.join("_builtin_sources");
     fs::create_dir_all(&builtin_dir).map_err(|e| e.to_string())?;
     if layout.mode != "builtin_sources" {
         if let (Some(sc), Some(sl)) = (&layout.schema_file, &layout.slots_file) {
-            copy_masked(sc, &builtin_dir.join("schema.builtin.json"));
-            copy_masked(sl, &builtin_dir.join("slots.builtin.json"));
+            copy_masked(&guard, sc, &builtin_dir.join("schema.builtin.json"));
+            copy_masked(&guard, sl, &builtin_dir.join("slots.builtin.json"));
         }
     }
-    fs::write(
+    scrub_generated(&guard, &builtin_dir);
+    write_out(
         builtin_dir.join("ingested_uploads.json"),
         graph.ingested_uploads_json(),
     )
@@ -466,17 +497,18 @@ fn compile_outputs_internal(
 
     let graph_sha256 = graph.compute_graph_sha256();
     let g_json = graph.to_cartea_json();
+    guard.audit(&g_json)?;
     let g_md = graph.to_markdown_report();
     let g_html = graph.to_interactive_html();
 
-    fs::write(
+    write_out(
         out_dir.join("AGENT_ENTRY.json"),
         build_agent_entry_json(&ver, &graph_sha256, &layout.anchor_meta),
     )
     .map_err(|e| e.to_string())?;
-    fs::write(out_dir.join("graph.latest.json"), &g_json).map_err(|e| e.to_string())?;
-    fs::write(out_dir.join("CARTEA_REPORT.latest.md"), &g_md).map_err(|e| e.to_string())?;
-    fs::write(out_dir.join("index.latest.html"), &g_html).map_err(|e| e.to_string())?;
+    write_out(out_dir.join("graph.latest.json"), &g_json).map_err(|e| e.to_string())?;
+    write_out(out_dir.join("CARTEA_REPORT.latest.md"), &g_md).map_err(|e| e.to_string())?;
+    write_out(out_dir.join("index.latest.html"), &g_html).map_err(|e| e.to_string())?;
 
     let ingested_cnt = graph
         .nodes
@@ -508,7 +540,7 @@ fn sync_or_list_atlas(allowed_root: &Path, dir_hint: Option<&str>, write_file_fl
     let atlas_root = resolve_sandboxed_path(allowed_root, &rel)?;
     let json = build_atlas_index_json(&atlas_root)?;
     if write_file_flag {
-        fs::write(atlas_root.join("cartea.atlas.json"), &json).map_err(|e| e.to_string())?;
+        write_out(atlas_root.join("cartea.atlas.json"), &json).map_err(|e| e.to_string())?;
     }
     Ok(json)
 }
@@ -957,7 +989,7 @@ fn run_mcp_stdio(allowed_root: &Path, default_dir: Option<&str>, default_src: Op
 
         let resp = if method == "initialize" {
             format!(
-                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"cartea\",\"version\":\"0.3.0\"}}}}}}",
+                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"cartea\",\"version\":\"0.3.1\"}}}}}}",
                 id_str
             )
         } else if method == "ping" {
@@ -1244,13 +1276,17 @@ fn main() {
                     },
                     None => allowed_root.clone(),
                 };
+                if let Err(e) = MapGuard::for_scan_under(&allowed_root, &target_sub) {
+                    eprintln!("Generic map error: {}", e);
+                    process::exit(1);
+                }
                 match compile_generic_map_in_root(&target_sub, Some(Path::new(custom_out_raw))) {
                     Ok((written, gen_json)) => {
                         if let Some(parent_d) = written.parent() {
                             let title = map_title.as_deref().unwrap_or("Cartea 문서 지식 지도");
                             let html = render_generic_map_studio_html(&gen_json, title, None);
                             let html_p = parent_d.join("index.latest.html");
-                            let _ = fs::write(&html_p, html);
+                            let _ = write_out(&html_p, html);
                         }
                         println!(
                             "[OK] Cartea generic map & visual studio written to '{}' (+ index.latest.html)",

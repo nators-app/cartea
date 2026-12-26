@@ -32,7 +32,7 @@ A follow-up red-team pass over the first version closed the paths it had left op
 
 - **The `cartea` course graph** (`graph.latest.json`) now skips credential stores by name and scrubs text before reading it, like the generic map. Before, `_Keys/` and `credentials.json` were still listed there, and a key in a file name came through.
 - **A key in a folder name or in the map title** no longer reaches the map, the Studio HTML or the report.
-- **Maps made by earlier builds** are masked when `cartea` opens them (`guard_rendered_json`), with a note to rebuild. The file on disk is not changed until it is rebuilt.
+- **Maps made by earlier builds** are rebuilt when `cartea` opens them. If the source documents are no longer there, the old map is kept with its credentials masked, on disk as well.
 - **Labels**: `API 키`, `열쇠`, `비번`, `secret_key`, bold labels (`**비밀번호**: ...`), Markdown table rows and the full-width colon `：`.
 - **Shapes and names**: `xai-`, `gsk_`, `AQ.`; `prod.env.txt`, `service-account.json`, `keystore.json`, `비밀번호.md`, copies of `_MCP 열쇠.txt`.
 - **Dataset files** (`schema.json`, `slots.json`, a compiled graph) are masked before they become nodes, and the copies `compile` keeps in `.Old/` and `_builtin_sources/` are masked too.
@@ -42,10 +42,31 @@ A follow-up red-team pass over the first version closed the paths it had left op
 
 In `cartea` (engine) the same check is applied to CSV header cells, JSONL field names and backtick keywords collected into `graph.latest.json`.
 
+## Second gate: `cartea-map-guard/2`
+
+A second review with planted fixtures showed that values written **without** `=` or `:` (for example in a heading next to a label), on the line below their label, in tables, or in the map title could still reach the map. `engine_rust/src/map_guard.rs` closes these. It is one file, compiled into both map builders, and runs before `secret_guard`.
+
+- Values next to a label are masked on the same line, in the section below a labelled heading, in tables and in CSV columns.
+- Titles, anchors, the atlas, reports, reused maps and older generated copies pass the same gate.
+- `.carteaignore` (any folder, one rule per line) leaves more files out. It can only exclude. A denied folder cannot be selected directly as the source.
+- The finished map is parsed and checked again. If a secret-like value remains, nothing is written.
+- Names that were left out are printed to stderr. The map records `"guard": {"module": "cartea-map-guard/2", ...}`.
+
+**Measured limit:** with random fixtures, about 2-3 in 100 ten-character values next to a label still passed, and short values without any label are not recognised.
+
+## Two layers
+
+`map_guard.rs` (`cartea-map-guard/2`, shared by both map builders) runs first, `secret_guard.rs` second:
+
+- `map_guard` decides which files are opened (deny names, `.carteaignore`) and lists what was left out, masks values beside a label and random-looking strings, does not follow a symlink at the output path, and writes nothing when a secret-like value survives its final check.
+- `secret_guard` scrubs the text once more by its own key shapes and labels, and checks terms, labels and the finished JSON.
+
+A map that passed both has `stats.secret_guard: "v2"` and a `guard` object. Lower-case word names such as `nators-security-2nd-keys` stay.
+
 ## What it does not do
 
 - It is a heuristic. A short, low-entropy password written with no label next to it (`my pass is tiger`) is not recognised, nor is one told in a sentence (`비밀번호는 ...`). Keep credentials out of documents; the guard is the second line, not the first.
-- It does not clean map files that already exist on disk (opening one in `cartea` only masks what is shown). **Rebuild every map** made by an earlier build, and treat any key that was in one as exposed: reissue it at the provider.
+- It does not clean map files nobody opens. **Rebuild every map** made by an earlier build, and treat any key that was in one as exposed: reissue it at the provider.
 - The per-file `sha256` is still computed from the original bytes (change detection needs it). Section hashes are computed from the scrubbed text.
 - A file whose *name* carries a credential is left out of the map entirely.
 - `cartea-find` keeps its own `cartea-sec/1` scrub at index time; only `xai-`, `AQ.`, `_keys`, `userapi` and `계정정보` were added to its lists.

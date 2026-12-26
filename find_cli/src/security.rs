@@ -62,9 +62,7 @@ const DENY_PREFIXES: [&str; 5] = [
     "service-account",
 ];
 
-const DENY_EXACT: [&str; 18] = [
-    "_keys",
-    "userapi",
+const DENY_EXACT: [&str; 22] = [
     ".env",
     ".npmrc",
     ".netrc",
@@ -81,6 +79,12 @@ const DENY_EXACT: [&str; 18] = [
     ".kube",
     ".docker",
     ".claude",
+    "_keys",
+    "keys.env",
+    "userapi",
+    "secrets",
+    "_secret",
+    ".carteaignore",
 ];
 
 const DENY_CONTAINS: [&str; 9] = [
@@ -104,7 +108,11 @@ const ANCHORS: [&str; 2] = ["cartea.anchor.json", "graphify.anchor.json"];
 
 /// (접두어, 뒤따르는 최소 글자 수, 엄격 여부).
 /// 엄격: 왼쪽 단어 경계가 필요하고, 숫자·대문자가 있거나 20자 이상이어야 한다.
-const SECRET_PREFIXES: [(&str, usize, bool); 21] = [
+const SECRET_PREFIXES: [(&str, usize, bool); 25] = [
+    ("sk_test_", 4, false),
+    ("rk_test_", 4, false),
+    ("whsec_", 4, false),
+    ("GOCSPX-", 8, true),
     ("xai-", 16, true),
     ("AQ.", 20, true),
     ("gbk_", 4, false),
@@ -128,7 +136,15 @@ const SECRET_PREFIXES: [(&str, usize, bool); 21] = [
     ("rk_live_", 4, false),
 ];
 
-const SECRET_KEYS: [&str; 11] = [
+const SECRET_KEYS: [&str; 19] = [
+    "passphrase",
+    "sessionid",
+    "session_id",
+    "servicekey",
+    "pwd",
+    "시크릿",
+    "인증키",
+    "비번",
     "api_key",
     "api-key",
     "apikey",
@@ -401,7 +417,7 @@ pub fn check_virtual_name(rel_or_name: &str, pol: &SecPolicy) -> Result<(), Deny
 
 fn is_sensitive_part(part: &str) -> bool {
     DENY_EXACT.contains(&part)
-        || part.starts_with(".env.")
+        || part.contains(".env.")
         || DENY_EXTS.iter().any(|e| part.ends_with(e))
         || DENY_PREFIXES.iter().any(|p| part.starts_with(p))
         || ((part.starts_with("secret") || part.starts_with("token")) && part.ends_with(".json"))
@@ -409,7 +425,7 @@ fn is_sensitive_part(part: &str) -> bool {
 }
 
 /// 숨은 문자 제거, 자모 분리형(NFD) 한글 결합, 소문자화.
-fn normalize_name(s: &str) -> String {
+pub fn normalize_name(s: &str) -> String {
     let (clean, _) = strip_invisible(s);
     compose_hangul(&clean).to_lowercase()
 }

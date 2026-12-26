@@ -1,6 +1,6 @@
 [package]
 name = "cartea-find"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 license = "MIT"
 description = "Security-hardened keyword-bundle search over a Cartea map (cartea.map.json): returns file, section, line range, and neighbours with 4-layer redaction & prompt-injection defense. Pure Rust stdlib, no network, read-only."
