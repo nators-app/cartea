@@ -25,7 +25,7 @@ The map reports what the guard did, without the values:
 
 ```json
 "stats": {"sheets": 2, "nodes": 9, "edges": 11, "changed_sheets": 2,
-          "secret_guard": "v1", "redacted_secrets": 6, "skipped_secret_files": 3}
+          "secret_guard": "v2", "redacted_secrets": 6, "skipped_secret_files": 3}
 ```
 
 A follow-up red-team pass over the first version closed the paths it had left open:
@@ -37,6 +37,7 @@ A follow-up red-team pass over the first version closed the paths it had left op
 - **Shapes and names**: `xai-`, `gsk_`, `AQ.`; `prod.env.txt`, `service-account.json`, `keystore.json`, `비밀번호.md`, copies of `_MCP 열쇠.txt`.
 - **Dataset files** (`schema.json`, `slots.json`, a compiled graph) are masked before they become nodes, and the copies `compile` keeps in `.Old/` and `_builtin_sources/` are masked too.
 - **A credential folder as the source** (`--source docs/_Keys`) is refused.
+- **Values beside a label without `=` or `:`** (`비밀번호 ...`, a value under a `## Token` heading, a table cell, a CSV column) are masked. Of 100 made-up 10-character values per form, all 100 stayed in the map before and 0 to 3 stay now.
 - **Final gate**: the finished JSON is checked once more as a whole, so file names and ids pass the same gate as the text.
 
 In `cartea` (engine) the same check is applied to CSV header cells, JSONL field names and backtick keywords collected into `graph.latest.json`.

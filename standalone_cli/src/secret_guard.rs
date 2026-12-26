@@ -20,7 +20,7 @@
 //! `engine_rust/src` and `standalone_cli/src` (each crate is dependency-free).
 
 pub const REDACTED: &str = "[REDACTED]";
-pub const GUARD_VERSION: &str = "v1";
+pub const GUARD_VERSION: &str = "v2";
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct GuardStats {
@@ -446,9 +446,81 @@ fn token_ranges(line: &str) -> Vec<(usize, usize)> {
     out
 }
 
+const PASSWORD_LABELS: &[&str] = &["password", "passwd", "비밀번호", "비번", "암호"];
+const KEY_LABELS: &[&str] = &[
+    "secret", "token", "credential", "api key", "api_key", "apikey", "api-key", "access key",
+    "시크릿", "토큰", "열쇠", "api 키", "api키", "액세스 키", "접근 키", "인증키",
+];
+
+/// 0: no label on this line, 1: a key-like label, 2: a password-like label.
+fn label_level(line: &str) -> u8 {
+    let lower = line.to_lowercase();
+    if PASSWORD_LABELS.iter().any(|l| lower.contains(l)) {
+        2
+    } else if KEY_LABELS.iter().any(|l| lower.contains(l)) {
+        1
+    } else {
+        0
+    }
+}
+
+/// A value standing next to a label without `=` or `:` (`비밀번호 `x``, a value under a `## Token`
+/// heading, a table cell). Only called for labelled text, so it can be stricter than the
+/// entropy test: it looks at how often a word switches between lower case, upper case and digits.
+fn near_label_ranges(line: &str, level: u8) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut start: Option<usize> = None;
+    for (i, c) in line.char_indices().chain(std::iter::once((line.len(), ' '))) {
+        if c.is_ascii_alphanumeric() || (start.is_some() && matches!(c, '-' | '_' | '!' | '@' | '#' | '$' | '%' | '^' | '&' | '+')) {
+            start = start.or(Some(i));
+            continue;
+        }
+        let Some(s) = start.take() else { continue };
+        let tok = &line[s..i];
+        // A piece of a path, a file name or a version is not a value.
+        let joined = |c: char| matches!(c, '/' | '\\' | '.' | '(' | ':');
+        if tok.len() < 8 || line[i..].starts_with(joined) || line[..s].ends_with(joined) {
+            continue;
+        }
+        let quoted = line[..s].ends_with(|c: char| "`*\"'「『“‘".contains(c));
+        if looks_like_value(tok, quoted, level) {
+            out.push((s, i));
+        }
+    }
+    out
+}
+
+fn looks_like_value(tok: &str, quoted: bool, level: u8) -> bool {
+    let class = |c: char| if c.is_ascii_digit() { 0 } else if c.is_ascii_uppercase() { 1 } else if c.is_ascii_lowercase() { 2 } else { 3 };
+    let kinds: Vec<u8> = tok.chars().map(class).collect();
+    if !kinds.contains(&0) || !kinds.iter().any(|k| matches!(k, 1 | 2)) {
+        return false;
+    }
+    let lower = tok.to_lowercase();
+    if ["sha", "base64", "base32", "argon2", "pbkdf2", "aes", "utf", "oauth2", "md5"].iter().any(|w| lower.starts_with(w)) {
+        return false;
+    }
+    // Names made of words (`nators-security-2nd-keys`, `step_2_done`) stay.
+    if tok.contains(|c| c == '-' || c == '_') && tok.split(|c| c == '-' || c == '_').count() > 2 {
+        return false;
+    }
+    let runs = 1 + kinds.windows(2).filter(|w| w[0] != w[1]).count();
+    let per_run_x10 = tok.len() * 10 / runs;
+    per_run_x10 <= if quoted { 25 } else { 20 } || (quoted && level == 2)
+}
+
 fn scrub_line(line: &str, stats: &mut GuardStats) -> String {
+    scrub_line_under(line, 0, stats)
+}
+
+/// `carried`: the label level this line inherits from the heading, table header or line above.
+fn scrub_line_under(line: &str, carried: u8, stats: &mut GuardStats) -> String {
     let mut ranges = assignment_value_ranges(line);
     ranges.extend(token_ranges(line));
+    let level = label_level(line).max(carried);
+    if level > 0 {
+        ranges.extend(near_label_ranges(line, level));
+    }
     if ranges.is_empty() {
         return line.to_string();
     }
@@ -485,6 +557,7 @@ fn scrub_line(line: &str, stats: &mut GuardStats) -> String {
 pub fn scrub_text(text: &str, stats: &mut GuardStats) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_pem = false;
+    let (mut section, mut table, mut above) = (0u8, 0u8, 0u8);
     for piece in text.split_inclusive('\n') {
         let (line, nl) = match piece.strip_suffix('\n') {
             Some(l) => (l, "\n"),
@@ -504,7 +577,22 @@ pub fn scrub_text(text: &str, stats: &mut GuardStats) -> String {
             stats.redacted += 1;
             out.push_str(REDACTED);
         } else {
-            out.push_str(&scrub_line(line, stats));
+            let t = line.trim();
+            let own = label_level(line);
+            if t.starts_with('#') {
+                (section, table, above) = (own, 0, 0);
+            }
+            let row = t.starts_with('|') || t.contains(',');
+            if !row {
+                table = 0;
+            }
+            out.push_str(&scrub_line_under(line, section.max(table).max(above), stats));
+            if row {
+                table = table.max(own);
+            }
+            if !t.is_empty() {
+                above = own;
+            }
         }
         out.push_str(cr);
         out.push_str(nl);
@@ -749,6 +837,28 @@ mod tests {
         }
         assert!(is_secret_like(&format!("\"password\": \"{}\"", fake("p(ss)", "w0rd!"))));
         assert!(is_secret_like(&fake("xai-", "Zk93Qm71Xw55Rt02Lp84")));
+    }
+
+    #[test]
+    fn values_beside_a_label_without_a_colon_are_redacted() {
+        let v = fake("kQ7X", "wV3NmR");
+        let p = fake("hunter2", "pass");
+        for text in [
+            format!("비밀번호 `{}`", v),
+            format!("시크릿은 `{}` 이고", v),
+            format!("## 네이버 토큰 {}", v),
+            format!("## 비밀번호\n\n- `{}`", v),
+            format!("| 이름 | 비밀번호 |\n|---|---|\n| 김 | **{}** |", v),
+            format!("이름,password\n김,{}", v),
+            format!("비밀번호는 아래\n`{}`", p),
+        ] {
+            let out = scrub_text(&text, &mut GuardStats::default());
+            assert!(!out.contains(&v) && !out.contains(&p), "left in place: {}", text.lines().next().unwrap());
+        }
+        let plain = "## API 키 관리\n`nators-security-2nd-keys` `v2.6.38` `credentials.json` `scan_key_leaks.py` `argon2id` `sha256_hex` `TokenStore` `docs/a1B2c3D4e.md`";
+        assert_eq!(scrub_text(plain, &mut GuardStats::default()), plain);
+        let unlabelled = "## 색\n`Html5Canvas2D`";
+        assert_eq!(scrub_text(unlabelled, &mut GuardStats::default()), unlabelled);
     }
 
     #[test]
