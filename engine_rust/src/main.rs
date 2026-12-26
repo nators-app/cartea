@@ -19,7 +19,7 @@ use std::process::{self, Command};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ASCII_BAT_LAUNCHER: &str = "@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\ncd /d \"%~dp0\"\r\nwhere cartea >nul 2>nul\r\nif %ERRORLEVEL% EQU 0 (\r\n  cartea gui --dir .\r\n  goto :eof\r\n)\r\nif exist \"%~dp0engine_rust\\Cargo.toml\" (\r\n  cargo run --release --manifest-path \"%~dp0engine_rust\\Cargo.toml\" -- gui --dir .\r\n  goto :eof\r\n)\r\nstart \"\" \"%~dp0index.latest.html\"\r\n";
 
@@ -600,9 +600,19 @@ fn handle_single_http_connection(
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
     let mut buf = [0u8; 8192];
-    let Ok(n) = stream.read(&mut buf) else {
-        return;
-    };
+    // A request may arrive in several pieces. Answering after the first piece and closing with the
+    // rest unread makes the client see a connection reset, so read to the end of the headers.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut n = 0usize;
+    while n < buf.len() && Instant::now() < deadline {
+        match stream.read(&mut buf[n..]) {
+            Ok(0) | Err(_) => break,
+            Ok(k) => n += k,
+        }
+        if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
+        }
+    }
     if n == 0 {
         return;
     }
