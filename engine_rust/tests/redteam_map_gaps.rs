@@ -98,3 +98,57 @@ fn a_map_from_an_earlier_build_is_masked_when_opened() {
     assert!(!shown.contains(&k));
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn compile_copies_and_anchors_stay_clean() {
+    let d = lab("compile");
+    let k_cell = fake("ghp_", "Q1b2C3d4E5f6G7h8I9j0K1l2M3n4");
+    let k_col = fake("xai-", "Yk93Qm71Xw55Rt02Lp84");
+    let k_old = fake("gbk_", "5f9a2c7e1b8d3f6a");
+    fs::create_dir_all(d.join("data")).unwrap();
+    fs::create_dir_all(d.join("atlas")).unwrap();
+    fs::write(d.join("data/schema.json"), format!(
+        "{{\"commercial_tables\":[{{\"table_id\":\"TBL_USERS\",\"domain\":\"{}\",\"sample_columns\":[\"{}\"]}}]}}", k_cell, k_col)).unwrap();
+    fs::write(d.join("data/slots.json"),
+        "{\"slots\":[{\"slot_id\":\"S01\",\"layer\":1,\"pillar\":\"PRD\",\"title\":\"first_slot\"}]}").unwrap();
+    fs::write(d.join("atlas/graph.latest.json"), format!("{{\"nodes\":[],\"old\":\"{}\"}}", k_old)).unwrap();
+    let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_cartea")).current_dir(&d).args(args).output().unwrap();
+
+    let r = run(&["compile", "--dir", "atlas"]);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    assert!(d.join("atlas/.Old/graph.prev.json").is_file());
+    let _ = run(&["init-map", "--dir", "m", "--id", &k_col, "--title", &format!("map {}", k_cell)]);
+    assert!(d.join("m/cartea.anchor.json").is_file());
+
+    let mut stack = vec![d.join("atlas"), d.join("m")];
+    let mut files = 0;
+    while let Some(dir) = stack.pop() {
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() { stack.push(p); continue; }
+            let text = String::from_utf8_lossy(&fs::read(&p).unwrap()).to_string();
+            files += 1;
+            for k in [&k_cell, &k_col, &k_old] {
+                assert!(!text.contains(k.as_str()), "a planted value reached: {}", p.display());
+            }
+        }
+    }
+    assert!(files > 5);
+    assert!(fs::read_to_string(d.join("atlas/graph.latest.json")).unwrap().contains("first_slot"));
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_credential_folder_cannot_be_the_source() {
+    let d = lab("source");
+    fs::write(d.join("docs/_Keys/list.md"), "`hidden_word`\n").unwrap();
+    for src in ["docs/_Keys"] {
+        let r = Command::new(env!("CARGO_BIN_EXE_cartea")).current_dir(&d)
+            .args(["build-generic", "--dir", "out", "--source", src]).output().unwrap();
+        assert!(!r.status.success(), "{} was mapped", src);
+        assert!(!d.join("out/cartea.map.json").exists());
+    }
+    let keys = d.join("docs/_Keys");
+    assert!(compile_generic_studio_bundle(&keys, &keys, &d.join("out2"), None).is_err());
+    let _ = fs::remove_dir_all(&d);
+}

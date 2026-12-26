@@ -1826,7 +1826,7 @@ impl KnowledgeGraph {
     }
 
     pub fn from_compiled_graph_json(graph_json_str: &str) -> Result<Self, String> {
-        let root = parse_json(graph_json_str)?;
+        let root = parse_json(&secret_guard::guard_rendered_json(graph_json_str).0)?;
         let mut sheets = Vec::new();
         let mut nodes = Vec::new();
         let mut edges = Vec::new();
@@ -1989,8 +1989,9 @@ impl KnowledgeGraph {
         slots_json_str: &str,
         map_meta: AnchorMeta,
     ) -> Result<Self, String> {
-        let schema_val = parse_json(schema_json_str)?;
-        let slots_val = parse_json(slots_json_str)?;
+        // secret_guard: the dataset text is masked before any of it becomes a node.
+        let schema_val = parse_json(&secret_guard::guard_rendered_json(schema_json_str).0)?;
+        let slots_val = parse_json(&secret_guard::guard_rendered_json(slots_json_str).0)?;
 
         let is_quarantine = map_meta.partition_kind == "contamination_quarantine"
             || map_meta.synapse_mode != "open"

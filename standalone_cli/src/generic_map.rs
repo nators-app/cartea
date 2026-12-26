@@ -264,6 +264,9 @@ pub fn compile_generic_map_in_root(
 ) -> Result<(PathBuf, String), String> {
     let canon_root = fs::canonicalize(root_dir)
         .map_err(|e| format!("INVALID_ROOT: cannot resolve allowed root folder: {}", e))?;
+    if canon_root.file_name().and_then(|n| n.to_str()).map_or(false, secret_guard::is_secret_dir_name) {
+        return Err("SECRET_STORE_BLOCKED: a folder that holds credentials is not mapped".to_string());
+    }
     if !canon_root.is_dir() {
         return Err("INVALID_ROOT: target path is not a directory".to_string());
     }

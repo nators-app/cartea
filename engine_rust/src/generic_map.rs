@@ -436,6 +436,9 @@ fn build_generic_map_core(
                 .to_string(),
         );
     }
+    if canon_scan_root.file_name().and_then(|n| n.to_str()).map_or(false, secret_guard::is_secret_dir_name) {
+        return Err("SECRET_STORE_BLOCKED: a folder that holds credentials is not mapped".to_string());
+    }
     let prev_hashes = read_previous_sheet_hashes(out_file);
     let existing_out_canon = fs::canonicalize(out_file).ok();
 
@@ -779,6 +782,10 @@ pub fn compile_generic_studio_bundle(
         .map_err(|e| format!("INVALID_SCAN_ROOT: {}", e))?;
     if !canon_scan.starts_with(&canon_allowed) {
         return Err("SANDBOX_ESCAPE_BLOCKED: scan directory is outside allowed root".to_string());
+    }
+    let inside = canon_scan.strip_prefix(&canon_allowed).unwrap_or(&canon_scan);
+    if inside.iter().filter_map(|n| n.to_str()).any(secret_guard::is_secret_dir_name) {
+        return Err("SECRET_STORE_BLOCKED: a folder that holds credentials is not mapped".to_string());
     }
 
     fs::create_dir_all(out_dir).map_err(|e| format!("INVALID_OUT_DIR: {}", e))?;

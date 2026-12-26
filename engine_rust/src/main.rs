@@ -9,6 +9,7 @@ use cartea::{
     resolve_sandboxed_path, to_relative_posix_path, trace_synapse_json, AnchorMeta,
     DiscoveredLayout, KnowledgeGraph, CARTEA_ENGINE_DESC, NO_SILENT_VETO_RULE,
 };
+use cartea::secret_guard::{guard_field, guard_rendered_json, GuardStats};
 use std::env;
 use std::fs;
 use std::io::{self, BufRead, Read, Write};
@@ -66,6 +67,13 @@ fn resolve_generic_dirs(
     Ok((scan_dir, out_dir))
 }
 
+/// Copies a JSON file into the map folder with credential-shaped values masked.
+fn copy_masked(from: &Path, to: &Path) {
+    if let Ok(text) = fs::read_to_string(from) {
+        let _ = fs::write(to, guard_rendered_json(&text).0);
+    }
+}
+
 fn load_or_compile_generic_studio(
     allowed_root: &Path,
     dir_hint: Option<&str>,
@@ -90,7 +98,7 @@ fn load_or_compile_generic_studio(
             if parse_json(&existing_json).is_ok() {
                 // secret_guard: a map made by an earlier build may still carry a credential.
                 // It is shown masked; the file itself changes only when the map is rebuilt.
-                let (shown, hits) = cartea::secret_guard::guard_rendered_json(&existing_json);
+                let (shown, hits) = guard_rendered_json(&existing_json);
                 if hits > 0 {
                     eprintln!("[secret_guard] {}: {} credential-shaped value(s) masked. Rebuild this map.", existing_map_file.display(), hits);
                 }
@@ -100,7 +108,7 @@ fn load_or_compile_generic_studio(
     }
 
     let prev_nonempty = if scan_dir == out_dir && src_hint.is_none() && existing_map_file.is_file() {
-        fs::read_to_string(&existing_map_file).ok().map(|txt| cartea::secret_guard::guard_rendered_json(&txt).0).filter(|txt| {
+        fs::read_to_string(&existing_map_file).ok().map(|txt| guard_rendered_json(&txt).0).filter(|txt| {
             parse_json(txt)
                 .ok()
                 .and_then(|v| v.get("stats").map(|s| s.get_i64("sheets") > 0))
@@ -363,9 +371,9 @@ fn init_isolated_map(
     };
 
     let meta = AnchorMeta {
-        map_id: map_id.to_string(),
+        map_id: guard_field(map_id, &mut GuardStats::default()),
         map_role: map_role.to_string(),
-        map_title: map_title.to_string(),
+        map_title: guard_field(map_title, &mut GuardStats::default()),
         strict_isolation: true,
         source_dirs_rel: src_list,
         exclude_patterns: exc_list,
@@ -422,15 +430,15 @@ fn compile_outputs_internal(
     if prev_graph.is_file() {
         let old_dir = out_dir.join(".Old");
         let _ = fs::create_dir_all(&old_dir);
-        let _ = fs::copy(&prev_graph, old_dir.join("graph.prev.json"));
+        copy_masked(&prev_graph, &old_dir.join("graph.prev.json"));
     }
 
     let builtin_dir = out_dir.join("_builtin_sources");
     fs::create_dir_all(&builtin_dir).map_err(|e| e.to_string())?;
     if layout.mode != "builtin_sources" {
         if let (Some(sc), Some(sl)) = (&layout.schema_file, &layout.slots_file) {
-            let _ = fs::copy(sc, builtin_dir.join("schema.builtin.json"));
-            let _ = fs::copy(sl, builtin_dir.join("slots.builtin.json"));
+            copy_masked(sc, &builtin_dir.join("schema.builtin.json"));
+            copy_masked(sl, &builtin_dir.join("slots.builtin.json"));
         }
     }
     fs::write(

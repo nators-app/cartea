@@ -35,6 +35,8 @@ A follow-up red-team pass over the first version closed the paths it had left op
 - **Maps made by earlier builds** are masked when `cartea` opens them (`guard_rendered_json`), with a note to rebuild. The file on disk is not changed until it is rebuilt.
 - **Labels**: `API 키`, `열쇠`, `비번`, `secret_key`, bold labels (`**비밀번호**: ...`), Markdown table rows and the full-width colon `：`.
 - **Shapes and names**: `xai-`, `gsk_`, `AQ.`; `prod.env.txt`, `service-account.json`, `keystore.json`, `비밀번호.md`, copies of `_MCP 열쇠.txt`.
+- **Dataset files** (`schema.json`, `slots.json`, a compiled graph) are masked before they become nodes, and the copies `compile` keeps in `.Old/` and `_builtin_sources/` are masked too.
+- **A credential folder as the source** (`--source docs/_Keys`) is refused.
 - **Final gate**: the finished JSON is checked once more as a whole, so file names and ids pass the same gate as the text.
 
 In `cartea` (engine) the same check is applied to CSV header cells, JSONL field names and backtick keywords collected into `graph.latest.json`.
@@ -52,5 +54,5 @@ In `cartea` (engine) the same check is applied to CSV header cells, JSONL field 
 
 - Unit tests in `secret_guard.rs` (redaction, PEM, JWT, hex, base64, name rules, and a list of ordinary terms that must survive).
 - `tests/redteam_map_secrets.rs` in both crates: plants a credential-shaped string in each channel (heading, backtick, corner bracket, env assignment, JSON key, password line, credential folder, key file, file name), builds the map and asserts none is present in the returned JSON or on disk, while ordinary terms and headings remain.
-- `engine_rust/tests/redteam_map_gaps.rs`: folder names, titles, the course graph and maps made by earlier builds. A unit test fails when the two copies of `secret_guard.rs` drift apart.
+- `engine_rust/tests/redteam_map_gaps.rs`: folder names, titles, the course graph, dataset files and their copies, a credential folder as the source, and maps made by earlier builds. A unit test fails when the two copies of `secret_guard.rs` drift apart.
 - All fixtures are assembled at run time, so the repository contains no credential-shaped literal and `pioneer-sec-audit scan .` stays at 0 findings.
