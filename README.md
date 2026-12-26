@@ -4,7 +4,7 @@ Language: **English** | [한국어](README.ko.md) | [日本語](README.ja.md) | 
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Engine: Pure Rust Stdlib](https://img.shields.io/badge/Engine-Pure%20Rust%20Stdlib-orange.svg)
-![Context Map: Cartea v0.3.0](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.0-blue.svg)
+![Context Map: Cartea v0.3.1](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.1-blue.svg)
 ![Search Shield: cartea-sec/1](https://img.shields.io/badge/Search%20Shield-cartea--sec%2F1-red.svg)
 ![Adapters: Rust · Python · C#](https://img.shields.io/badge/Adapters-Rust%20%C2%B7%20Python%20%C2%B7%20C%23-purple.svg)
 
@@ -94,9 +94,9 @@ Your project folder
 
 ```text
 cartea/
-├── engine_rust/                  cartea v0.3.0
-├── standalone_cli/               cartea-standalone v0.2.0
-├── find_cli/                     cartea-find v0.1.2
+├── engine_rust/                  cartea v0.3.1
+├── standalone_cli/               cartea-standalone v0.2.1
+├── find_cli/                     cartea-find v0.1.3
 ├── scanner/                      pioneer-sec-audit v0.1.0 (secret & history gate)
 ├── adapters/
 │   ├── README.md                 Adapter guide
@@ -135,22 +135,30 @@ All three programs use only the Rust standard library, so there are no third-par
 
 | Program | Version | Source | Role |
 | --- | --- | --- | --- |
-| `cartea` | `v0.3.0` | `engine_rust/` | Full engine |
-| `cartea-standalone` | `v0.2.0` | `standalone_cli/` | Headless map compiler |
-| `cartea-find` | `v0.1.2` | `find_cli/` | Search engine |
+| `cartea` | `v0.3.1` | `engine_rust/` | Full engine |
+| `cartea-standalone` | `v0.2.1` | `standalone_cli/` | Headless map compiler |
+| `cartea-find` | `v0.1.3` | `find_cli/` | Search engine |
 
-### `cartea` v0.3.0
+### `cartea` v0.3.1
 
 - **WebUI Studio:** explore the map in a browser.
 - **`synapse-trace` CLI:** follow connections from the terminal.
 - **MCP server:** lets AI tools that support the Model Context Protocol use Cartea.
 
-### `cartea-standalone` v0.2.0
+### `cartea-standalone` v0.2.1
 
 - Compiles a single folder into `cartea.map.json`.
 - Has no window and uses no network, so it suits scripts and offline computers.
 
-### `cartea-find` v0.1.2
+**Keeping secrets out of the map (`cartea-map-guard/2`).** Both map builders apply the same guard before anything is written:
+
+- Files whose names look like credentials (`.env`, key files, account folders) are never opened. The names that were left out are printed to stderr.
+- Known key formats, values next to labels such as `password` or `token`, and long random-looking strings are masked before words are extracted.
+- The finished map is checked once more. If something secret-like remains, nothing is written.
+- Put a `.carteaignore` file in any folder to leave more out: one rule per line, such as `drafts/`, `*.log` or `/private`. A `!` rule is refused, because this file can only exclude.
+- **Limit:** a short password with no label next to it looks like an ordinary word and cannot be detected. A few very short labelled values can also slip through. Keep such files out with `.carteaignore`, and do not publish maps of private folders.
+
+### `cartea-find` v0.1.3
 
 - **5-way RRF search:** RRF stands for Reciprocal Rank Fusion. The finder ranks results in five ways, then merges the rankings. A result that places well in several of them rises to the top.
 - **`cartea-find/adapter-1` JSON contract:** a fixed output format that programs can rely on.

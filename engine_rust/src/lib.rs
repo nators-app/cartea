@@ -1,5 +1,8 @@
 pub mod generic_map;
 pub mod json_min;
+pub mod map_guard;
+#[path = "../../find_cli/src/security.rs"]
+mod security;
 pub mod sha256_min;
 
 use json_min::{html_escape, json_escape, parse_json, JsonVal};
@@ -9,7 +12,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 pub const CARTEA_ENGINE_DESC: &str =
-    "Cartea v0.3.0: an independent pure-Rust (stdlib only) knowledge-map & neuron-synapse engine. Its structure is inspired by Graphify (MIT); no Graphify code is included.";
+    "Cartea v0.3.1: an independent pure-Rust (stdlib only) knowledge-map & neuron-synapse engine. Its structure is inspired by Graphify (MIT); no Graphify code is included.";
 
 pub const NO_SILENT_VETO_RULE: &str =
     "NO_SILENT_VETO: AI agents MUST NEVER silently drop, censor, or hide an option when an OBSERVATION or EXPERIMENTAL node conflicts with another rule or user goal. Always ask the author via /grill-me in middle-school-clear plain language with (1) concrete reason to include/adapt and (2) concrete reason to exclude.";
@@ -324,7 +327,7 @@ pub fn read_anchor_meta(graph_dir: &Path) -> AnchorMeta {
     let mut meta = AnchorMeta::default();
     let mid = val.get_str("map_id");
     if !mid.is_empty() {
-        meta.map_id = mid.to_string();
+        meta.map_id = map_guard::MapGuard::plain().clean(mid);
     }
     let mrole = val.get_str("map_role");
     if !mrole.is_empty() {
@@ -332,7 +335,7 @@ pub fn read_anchor_meta(graph_dir: &Path) -> AnchorMeta {
     }
     let mtitle = val.get_str("map_title");
     if !mtitle.is_empty() {
-        meta.map_title = mtitle.to_string();
+        meta.map_title = map_guard::MapGuard::plain().clean(mtitle);
     }
     if val.get_str("isolation_policy") == "strict_physical_isolation" {
         meta.strict_isolation = true;
@@ -966,6 +969,10 @@ pub fn trace_synapse_json(atlas_root: &Path, query: &str) -> Result<String, Stri
 
 /// Scans `atlas_root` (strictly confined inside `atlas_root`) for all N isolated Cartea maps and emits `cartea.atlas.json` with SHA-256 fingerprints and `synapse_graph`.
 pub fn build_atlas_index_json(atlas_root: &Path) -> Result<String, String> {
+    map_guard::MapGuard::plain().finalize(build_atlas_index_raw(atlas_root)?)
+}
+
+fn build_atlas_index_raw(atlas_root: &Path) -> Result<String, String> {
     let canon_root = fs::canonicalize(atlas_root).map_err(|e| format!("Invalid atlas root: {}", e))?;
     let mut map_dirs = Vec::new();
     collect_anchor_dirs_recursive(&canon_root, &canon_root, 0, 3, &mut map_dirs);
@@ -1330,14 +1337,21 @@ pub fn discover_relative_layout_with_source(
     })
 }
 
+/// 파일 · 화면 · MCP · HTTP 어디로 나가든 같은 관문을 지난다.
+fn tidy_json(json: String) -> String {
+    let guard = map_guard::MapGuard::plain();
+    if guard.audit(&json).is_ok() { json } else { guard.clean_json(&json) }
+}
+
 impl KnowledgeGraph {
     pub fn load_from_layout(layout: &DiscoveredLayout) -> Result<Self, String> {
+        let guard = map_guard::MapGuard::for_scan(&layout.allowed_root)?;
         let mut sheets_acc: Vec<SheetRecord> = Vec::new();
         let mut graph = if let (Some(sc), Some(sl)) = (&layout.schema_file, &layout.slots_file) {
             let safe_sc = resolve_sandboxed_path(&layout.allowed_root, sc)?;
             let safe_sl = resolve_sandboxed_path(&layout.allowed_root, sl)?;
-            let sc_str = fs::read_to_string(&safe_sc).map_err(|e| e.to_string())?;
-            let sl_str = fs::read_to_string(&safe_sl).map_err(|e| e.to_string())?;
+            let sc_str = guard.clean_json(&fs::read_to_string(&safe_sc).map_err(|e| e.to_string())?);
+            let sl_str = guard.clean_json(&fs::read_to_string(&safe_sl).map_err(|e| e.to_string())?);
             sheets_acc.push(SheetRecord {
                 sheet_no: 1,
                 rel_path: to_relative_posix_path(&layout.allowed_root, &safe_sc),
@@ -1351,7 +1365,7 @@ impl KnowledgeGraph {
             Self::build_from_files_with_meta(&sc_str, &sl_str, layout.anchor_meta.clone())?
         } else if let Some(comp) = &layout.compiled_graph_file {
             let safe_comp = resolve_sandboxed_path(&layout.allowed_root, comp)?;
-            let comp_str = fs::read_to_string(&safe_comp).map_err(|e| e.to_string())?;
+            let comp_str = guard.clean_json(&fs::read_to_string(&safe_comp).map_err(|e| e.to_string())?);
             sheets_acc.push(SheetRecord {
                 sheet_no: 1,
                 rel_path: to_relative_posix_path(&layout.allowed_root, &safe_comp),
@@ -1423,6 +1437,9 @@ impl KnowledgeGraph {
         let mut candidates: Vec<(PathBuf, UploadKind)> = Vec::new();
         collect_upload_candidates(allowed_root, scan_root, graph_dir, excludes, 0, 3, &mut candidates);
         candidates.sort_by(|a, b| a.0.cmp(&b.0));
+        // 차단 목록을 읽지 못하면 바깥 자료를 하나도 넣지 않는다.
+        let Ok(mut guard) = map_guard::MapGuard::for_scan(allowed_root) else { return };
+        candidates.retain(|(p, _)| guard.allow(&to_relative_posix_path(allowed_root, p)));
 
         for (path, ukind) in candidates {
             let rel_label = to_relative_posix_path(allowed_root, &path);
@@ -1516,6 +1533,7 @@ impl KnowledgeGraph {
                         continue;
                     }
                     let Ok(content) = fs::read_to_string(&path) else { continue };
+                    let content = map_guard::MapGuard::terms_view(&guard.clean(&content));
                     let chash = sha256_str(&content);
                     let sheet_no = self.sheets.len() + 1;
                     self.sheets.push(SheetRecord {
@@ -1587,7 +1605,7 @@ impl KnowledgeGraph {
                     }
                     let Ok(raw_b) = fs::read(&path) else { continue };
                     let chash = sha256_bytes(&raw_b);
-                    let content = String::from_utf8_lossy(&raw_b);
+                    let content = map_guard::MapGuard::terms_view(&guard.clean_bytes(&raw_b));
                     let line_cnt = content.lines().filter(|l| !l.trim().is_empty()).count();
                     let sheet_no = self.sheets.len() + 1;
                     self.sheets.push(SheetRecord {
@@ -1689,7 +1707,7 @@ impl KnowledgeGraph {
                     }
                     let Ok(raw_b) = fs::read(&path) else { continue };
                     let chash = sha256_bytes(&raw_b);
-                    let content = String::from_utf8_lossy(&raw_b);
+                    let content = map_guard::MapGuard::terms_view(&guard.clean_bytes(&raw_b));
                     let line_cnt = content.lines().count().max(1);
                     let sheet_no = self.sheets.len() + 1;
                     self.sheets.push(SheetRecord {
@@ -1705,7 +1723,7 @@ impl KnowledgeGraph {
                         format!("sha256: {}", &chash[..16]),
                     ];
                     let mut extracted_terms: Vec<String> = Vec::new();
-                    let mut rest = content.as_ref();
+                    let mut rest = content.as_str();
                     while let Some(s) = rest.find('`') {
                         let after = &rest[s + 1..];
                         if let Some(e) = after.find('`') {
@@ -1790,6 +1808,10 @@ impl KnowledgeGraph {
     }
 
     pub fn ingested_uploads_json(&self) -> String {
+        tidy_json(self.ingested_uploads_raw())
+    }
+
+    fn ingested_uploads_raw(&self) -> String {
         let items: Vec<String> = self
             .nodes
             .iter()
@@ -2268,6 +2290,10 @@ impl KnowledgeGraph {
     }
 
     pub fn to_cartea_json(&self) -> String {
+        tidy_json(self.cartea_json_raw())
+    }
+
+    fn cartea_json_raw(&self) -> String {
         let graph_sha256 = self.compute_graph_sha256();
 
         let sheet_strs: Vec<String> = self

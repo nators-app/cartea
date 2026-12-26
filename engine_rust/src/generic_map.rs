@@ -1,3 +1,4 @@
+use crate::map_guard::{write_out, MapGuard};
 use crate::json_min::{html_escape, json_escape, parse_json};
 use crate::sha256_min::{sha256_bytes, sha256_str};
 use std::collections::{BTreeMap, BTreeSet};
@@ -127,6 +128,7 @@ fn collect_files_strictly_in_root(
     cur: &Path,
     skip_out_file_canon: Option<&Path>,
     skip_out_dir_canon: Option<&Path>,
+    guard: &mut MapGuard,
     out: &mut Vec<(String, PathBuf)>,
 ) {
     let Ok(entries) = fs::read_dir(cur) else { return };
@@ -148,12 +150,14 @@ fn collect_files_strictly_in_root(
         }
         let Some(fname) = canon_p.file_name().and_then(|n| n.to_str()) else { continue };
         if canon_p.is_dir() {
-            if !is_skipped_dir(fname) && !is_child_bbb_or_isolated_map(&canon_p) {
+            let dir_ok = rel_inside_root(canon_root, &canon_p).map_or(false, |r| guard.allow(&r));
+            if dir_ok && !is_skipped_dir(fname) && !is_child_bbb_or_isolated_map(&canon_p) {
                 collect_files_strictly_in_root(
                     canon_root,
                     &canon_p,
                     skip_out_file_canon,
                     skip_out_dir_canon,
+                    guard,
                     out,
                 );
             }
@@ -171,7 +175,7 @@ fn collect_files_strictly_in_root(
                 }
             }
             if let Ok(rel) = rel_inside_root(canon_root, &canon_p) {
-                if !rel.is_empty() {
+                if !rel.is_empty() && guard.allow(&rel) {
                     out.push((rel, canon_p));
                 }
             }
@@ -430,6 +434,7 @@ fn build_generic_map_core(
                 .to_string(),
         );
     }
+    let mut guard = MapGuard::for_scan(canon_scan_root)?;
     let prev_hashes = read_previous_sheet_hashes(out_file);
     let existing_out_canon = fs::canonicalize(out_file).ok();
 
@@ -439,6 +444,7 @@ fn build_generic_map_core(
         canon_scan_root,
         existing_out_canon.as_deref(),
         skip_out_dir_canon,
+        &mut guard,
         &mut files,
     );
     files.sort_by(|a, b| a.0.cmp(&b.0));
@@ -484,9 +490,10 @@ fn build_generic_map_core(
             .to_string();
         filename_to_sheet.insert(fname.clone(), sheet_id.clone());
 
-        let text = String::from_utf8_lossy(&raw_bytes).to_string();
+        // 낱말을 뽑기 전에 가린다. 이 아래로는 원문이 내려가지 않는다.
+        let text = guard.clean_bytes(&raw_bytes);
         let ext = full_path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let sheet_terms = extract_terms_from_text(&text);
+        let sheet_terms = extract_terms_from_text(&MapGuard::terms_view(&text));
 
         nodes.push(GenericNode {
             id: sheet_id.clone(),
@@ -504,7 +511,7 @@ fn build_generic_map_core(
         for (s_idx, (sec_title, l_start, l_end, sec_body)) in sections.into_iter().enumerate() {
             let sec_id = format!("SEC-{:04}-{:02}", sheet_no, s_idx + 1);
             let sec_sha = sha256_str(&sec_body);
-            let sec_terms = extract_terms_from_text(&sec_body);
+            let sec_terms = extract_terms_from_text(&MapGuard::terms_view(&sec_body));
 
             nodes.push(GenericNode {
                 id: sec_id.clone(),
@@ -514,7 +521,7 @@ fn build_generic_map_core(
                 line_start: l_start,
                 line_end: l_end,
                 sha256: sec_sha,
-                aliases: generate_aliases(&sec_title),
+                aliases: generate_aliases(&MapGuard::terms_view(&sec_title)),
                 keywords: sec_terms.iter().take(10).cloned().collect(),
             });
 
@@ -525,13 +532,13 @@ fn build_generic_map_core(
             });
 
             let mut section_term_ids: Vec<String> = Vec::new();
-            for term in sec_terms {
+            for term in sec_terms.into_iter().filter(|t| guard.is_clean(t)) {
                 let norm_key = term.to_lowercase();
                 let entry = term_registry.entry(norm_key.clone()).or_insert_with(|| {
                     let tid = format!("TERM-{}", &sha256_str(&norm_key)[..10].to_ascii_uppercase());
                     (tid, term.clone(), BTreeSet::new(), BTreeSet::new())
                 });
-                for al in generate_aliases(&term) {
+                for al in generate_aliases(&term).into_iter().filter(|a| guard.is_clean(a)) {
                     entry.2.insert(al);
                 }
                 entry.3.insert(sheet_no);
@@ -645,8 +652,8 @@ fn build_generic_map_core(
     let node_json: Vec<String> = nodes
         .iter()
         .map(|n| {
-            let al: Vec<String> = n.aliases.iter().map(|a| format!("\"{}\"", json_escape(a))).collect();
-            let kw: Vec<String> = n.keywords.iter().map(|k| format!("\"{}\"", json_escape(k))).collect();
+            let al: Vec<String> = n.aliases.iter().filter(|a| guard.is_clean(a)).map(|a| format!("\"{}\"", json_escape(a))).collect();
+            let kw: Vec<String> = n.keywords.iter().filter(|k| guard.is_clean(k)).map(|k| format!("\"{}\"", json_escape(k))).collect();
             format!(
                 "    {{\"id\":\"{}\",\"kind\":\"{}\",\"label\":\"{}\",\"sheet_no\":{},\"line_start\":{},\"line_end\":{},\"sha256\":\"{}\",\"aliases\":[{}],\"keywords\":[{}]}}",
                 json_escape(&n.id),
@@ -675,8 +682,9 @@ fn build_generic_map_core(
         .collect();
 
     let out_json = format!(
-        "{{\n  \"format\": \"cartea-generic-map-v1\",\n  \"engine\": \"cartea v0.2.1 (independent pure-Rust stdlib knowledge-map engine; inspired by Graphify MIT; no Graphify code included)\",\n  \"root_sha256\": \"{}\",\n  \"stats\": {{\"sheets\": {}, \"nodes\": {}, \"edges\": {}, \"changed_sheets\": {}}},\n  \"sheets\": [\n{}\n  ],\n  \"nodes\": [\n{}\n  ],\n  \"edges\": [\n{}\n  ]\n}}\n",
+        "{{\n  \"format\": \"cartea-generic-map-v1\",\n  \"engine\": \"cartea v0.2.1 (independent pure-Rust stdlib knowledge-map engine; inspired by Graphify MIT; no Graphify code included)\",\n  \"root_sha256\": \"{}\",\n  \"guard\": {},\n  \"stats\": {{\"sheets\": {}, \"nodes\": {}, \"edges\": {}, \"changed_sheets\": {}}},\n  \"sheets\": [\n{}\n  ],\n  \"nodes\": [\n{}\n  ],\n  \"edges\": [\n{}\n  ]\n}}\n",
         json_escape(&root_sha256),
+        guard.guard_json(),
         sheets.len(),
         nodes.len(),
         dedup_edges.len(),
@@ -686,7 +694,9 @@ fn build_generic_map_core(
         edge_json.join(",\n")
     );
 
-    fs::write(out_file, &out_json).map_err(|e| format!("WRITE_ERROR: {}", e))?;
+    let out_json = guard.finalize(out_json)?;
+    guard.report_skipped();
+    write_out(out_file, &out_json).map_err(|e| format!("WRITE_ERROR: {}", e))?;
     Ok(out_json)
 }
 
@@ -757,6 +767,7 @@ pub fn compile_generic_studio_bundle(
         return Err("SANDBOX_ESCAPE_BLOCKED: output directory is outside allowed root".to_string());
     }
 
+    MapGuard::for_scan_under(&canon_allowed, &canon_scan)?;
     let map_json_path = canon_out.join("cartea.map.json");
     let map_json = build_generic_map_core(&canon_scan, &map_json_path, Some(&canon_out))?;
 
@@ -770,21 +781,21 @@ pub fn compile_generic_studio_bundle(
 
     let html = render_generic_map_studio_html(&map_json, title, None);
     let html_path = canon_out.join("index.latest.html");
-    fs::write(&html_path, html).map_err(|e| format!("HTML_WRITE_ERROR: {}", e))?;
+    write_out(&html_path, html).map_err(|e| format!("HTML_WRITE_ERROR: {}", e))?;
 
     let report_md = render_generic_map_report_md(&map_json, title);
-    fs::write(canon_out.join("CARTEA_REPORT.latest.md"), report_md)
+    write_out(canon_out.join("CARTEA_REPORT.latest.md"), report_md)
         .map_err(|e| format!("REPORT_WRITE_ERROR: {}", e))?;
 
-    let _ = fs::write(canon_out.join("_Cartea_run.bat"), GENERIC_BAT_LAUNCHER);
-    let _ = fs::write(canon_out.join("_Cartea_run.sh"), GENERIC_SH_LAUNCHER);
+    let _ = write_out(canon_out.join("_Cartea_run.bat"), GENERIC_BAT_LAUNCHER);
+    let _ = write_out(canon_out.join("_Cartea_run.sh"), GENERIC_SH_LAUNCHER);
 
     Ok((map_json_path, html_path, map_json))
 }
 
 pub fn render_generic_map_report_md(map_json: &str, map_title: &str) -> String {
     let mut out = String::new();
-    out.push_str(&format!("# CARTEA_REPORT: {}\n\n", map_title));
+    out.push_str(&format!("# CARTEA_REPORT: {}\n\n", MapGuard::plain().clean(map_title)));
     let Ok(val) = parse_json(map_json) else {
         out.push_str("- 지도 JSON 파싱 실패\n");
         return out;
@@ -823,7 +834,7 @@ pub fn render_generic_map_studio_html(
     csrf_token: Option<&str>,
 ) -> String {
     let safe_json = map_json.replace("</script", "<\\/script");
-    let safe_title = html_escape(map_title);
+    let safe_title = html_escape(&MapGuard::plain().clean(map_title));
     let token_js = match csrf_token {
         Some(tok) => format!("\"{}\"", json_escape(tok)),
         None => "null".to_string(),

@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Engine: Pure Rust Stdlib](https://img.shields.io/badge/Engine-Pure%20Rust%20Stdlib-orange.svg)
-![Context Map: Cartea v0.3.0](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.0-blue.svg)
+![Context Map: Cartea v0.3.1](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.1-blue.svg)
 ![Search Shield: cartea-sec/1](https://img.shields.io/badge/Search%20Shield-cartea--sec%2F1-red.svg)
 ![Adapters: Rust · Python · C#](https://img.shields.io/badge/Adapters-Rust%20%C2%B7%20Python%20%C2%B7%20C%23-purple.svg)
 
@@ -94,9 +94,9 @@ AI는 그 줄만 열어 보고, 더 필요하면 이웃 문서를 따라가면 �
 
 ```text
 cartea/
-├── engine_rust/                  cartea v0.3.0
-├── standalone_cli/               cartea-standalone v0.2.0
-├── find_cli/                     cartea-find v0.1.2
+├── engine_rust/                  cartea v0.3.1
+├── standalone_cli/               cartea-standalone v0.2.1
+├── find_cli/                     cartea-find v0.1.3
 ├── scanner/                      pioneer-sec-audit v0.1.0 (비밀키 및 이력 스캐너)
 ├── adapters/
 │   ├── README.md                 어댑터 안내서
@@ -135,22 +135,30 @@ cartea/
 
 | 프로그램 | 버전 | 소스 | 역할 |
 | --- | --- | --- | --- |
-| `cartea` | `v0.3.0` | `engine_rust/` | 전체 기능을 갖춘 엔진 |
-| `cartea-standalone` | `v0.2.0` | `standalone_cli/` | 화면 없이 쓰는 지도 컴파일러 |
-| `cartea-find` | `v0.1.2` | `find_cli/` | 검색 엔진 |
+| `cartea` | `v0.3.1` | `engine_rust/` | 전체 기능을 갖춘 엔진 |
+| `cartea-standalone` | `v0.2.1` | `standalone_cli/` | 화면 없이 쓰는 지도 컴파일러 |
+| `cartea-find` | `v0.1.3` | `find_cli/` | 검색 엔진 |
 
-### `cartea` v0.3.0
+### `cartea` v0.3.1
 
 - **WebUI Studio:** 브라우저에서 지도를 살펴봅니다.
 - **`synapse-trace` CLI:** 터미널에서 연결을 따라갑니다.
 - **MCP 서버:** MCP(Model Context Protocol)를 지원하는 AI 도구에서 Cartea를 쓸 수 있게 해 줍니다.
 
-### `cartea-standalone` v0.2.0
+### `cartea-standalone` v0.2.1
 
 - 폴더 하나를 `cartea.map.json`으로 변환합니다.
 - 화면도 없고 네트워크도 쓰지 않아서 스크립트나 인터넷이 안 되는 컴퓨터에서 쓰기 좋습니다.
 
-### `cartea-find` v0.1.2
+**지도에 열쇠가 들어가지 않게 막기 (`cartea-map-guard/2`).** 지도를 만드는 두 프로그램은 파일을 쓰기 전에 같은 관문을 지납니다.
+
+- `.env`, 열쇠 파일, 계정 폴더처럼 이름이 위험한 파일은 열지 않습니다. 빠진 이름은 표준 오류에 보여 줍니다.
+- 알려진 열쇠 꼴, `비밀번호`나 `토큰` 같은 이름표 곁의 값, 길고 무작위로 보이는 글자는 낱말을 뽑기 전에 가립니다.
+- 다 만든 지도를 한 번 더 훑고, 의심스러운 값이 남아 있으면 아무것도 쓰지 않습니다.
+- 더 빼고 싶은 것은 어느 폴더에든 `.carteaignore` 파일을 두고 한 줄에 하나씩 적습니다(예: `초안/`, `*.log`, `/개인`). 빼기만 하는 파일이라 `!` 규칙은 받지 않습니다.
+- **한계:** 이름표가 곁에 없는 짧은 비밀번호는 보통 낱말과 구별할 수 없습니다. 이름표가 있어도 아주 짧은 값은 드물게 남을 수 있습니다. 그런 파일은 `.carteaignore`로 빼고, 비공개 폴더의 지도는 공개하지 마세요.
+
+### `cartea-find` v0.1.3
 
 - **5-way RRF 검색:** RRF는 Reciprocal Rank Fusion의 줄임말로, 여러 순위를 하나로 합치는 방법입니다. 다섯 가지 방식으로 순위를 매긴 뒤 합치기 때문에 여러 순위에서 고르게 높은 결과가 위로 올라옵니다.
 - **`cartea-find/adapter-1` JSON 규약:** 다른 프로그램이 믿고 읽을 수 있도록 정해 둔 출력 형식입니다.
