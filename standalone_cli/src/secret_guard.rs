@@ -13,6 +13,7 @@
 //!   2. `is_secret_like` — refuses a single term / header cell.
 //!   3. `is_secret_path` — refuses files and folders that exist to hold credentials.
 //!   4. `guard_field` — last gate on every string right before it is written.
+//!   5. `guard_rendered_json` — the same gate for a finished map, including maps made earlier.
 //!
 //! It never prints, logs or returns the value it removed. Pure Rust stdlib, no
 //! regex crate, no network, no process spawn. This file is kept byte-identical in
@@ -40,7 +41,7 @@ const PREFIXES: &[(&str, usize)] = &[
     ("sk_live_", 16),
     ("rk_live_", 16),
     ("sk_test_", 16),
-    ("github_pat_", 20),
+    ("github_pat_", 12),
     ("ghp_", 20),
     ("gho_", 20),
     ("ghu_", 20),
@@ -57,6 +58,8 @@ const PREFIXES: &[(&str, usize)] = &[
     ("pypi-", 30),
     ("gbk_", 8),
     ("apikey_", 8),
+    ("xai-", 16),
+    ("gsk_", 16),
 ];
 
 fn shannon_bits_per_char(s: &str) -> f64 {
@@ -134,6 +137,9 @@ fn is_known_prefix_token(tok: &str) -> bool {
     }
     // Generic "sk-" style key: long tail that contains digits.
     if let Some(tail) = tok.strip_prefix("sk-") {
+        if tail.len() >= 14 && !tail.contains('-') && tail.chars().any(|c| c.is_ascii_uppercase()) && tail.chars().any(|c| c.is_ascii_digit()) {
+            return true;
+        }
         if tail.len() >= 20 && tail.chars().any(|c| c.is_ascii_digit()) {
             return true;
         }
@@ -177,7 +183,25 @@ const ASSIGN_KEYS: &[(&str, bool)] = &[
     ("pwd", true),
     ("비밀번호", true),
     ("암호", true),
+    ("비번", true),
+    ("secret_key", false),
+    ("secret-key", false),
+    ("api 키", false),
+    ("api키", false),
+    ("열쇠", false),
 ];
+
+/// Bytes of a separator between a key name and its value, 0 when there is none.
+/// Besides `:` and `=`: the full-width colon and the bar of a Markdown table row.
+fn separator_len(rest: &str) -> usize {
+    if rest.starts_with(':') || rest.starts_with('=') || rest.starts_with('|') {
+        1
+    } else if rest.starts_with('：') {
+        '：'.len_utf8()
+    } else {
+        0
+    }
+}
 
 fn looks_like_placeholder(v: &str) -> bool {
     let lower = v.to_ascii_lowercase();
@@ -212,8 +236,14 @@ fn assignment_value_ranges(line: &str) -> Vec<(usize, usize)> {
     let lower = line.to_ascii_lowercase(); // same byte offsets as `line`
     let bytes = line.as_bytes();
 
-    let try_value = |start: usize, is_pw: bool, out: &mut Vec<(usize, usize)>| {
+    let try_value = |start: usize, is_pw: bool, in_table: bool, out: &mut Vec<(usize, usize)>| {
         let mut i = start;
+        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+            i += 1;
+        }
+        while i < bytes.len() && bytes[i] == b'*' {
+            i += 1; // `**password:** value`
+        }
         while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
             i += 1;
         }
@@ -243,7 +273,19 @@ fn assignment_value_ranges(line: &str) -> Vec<(usize, usize)> {
             return;
         }
         let min_len = if is_pw { 6 } else { 8 };
-        if v.len() < min_len || looks_like_placeholder(v) {
+        // A quoted password may contain brackets or `$`; `"${VAR}"` and `"<yours>"` start with one.
+        let bracketed: String;
+        let judged = if is_pw && quote.is_some() && v.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            bracketed = v.replace(['(', ')', '[', ']', '{', '}', '<', '>', '$', '%'], "~");
+            if v.contains(REDACTED) { v } else { bracketed.as_str() }
+        } else {
+            v
+        };
+        if v.len() < min_len || looks_like_placeholder(judged) {
+            return;
+        }
+        // A table cell next to the word is a value only when it does not read like a word.
+        if in_table && !v.chars().any(|c| c.is_ascii_digit()) {
             return;
         }
         if !is_pw {
@@ -261,21 +303,26 @@ fn assignment_value_ranges(line: &str) -> Vec<(usize, usize)> {
             let k_end = from + pos + needle.len();
             from = k_end;
             let mut i = k_end;
-            // closing quote of a quoted key name
-            while i < bytes.len() && (bytes[i] == b'"' || bytes[i] == b'\'' || bytes[i] == b'`') {
+            // closing quote (or bold marker) of a quoted key name
+            while i < bytes.len() && matches!(bytes[i], b'"' | b'\'' | b'`' | b'*') {
                 i += 1;
             }
             while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
                 i += 1;
             }
-            if i >= bytes.len() || !(bytes[i] == b':' || bytes[i] == b'=') {
+            if !line.is_char_boundary(i) {
                 continue;
             }
-            i += 1;
+            let sep = separator_len(&line[i..]);
+            if sep == 0 {
+                continue;
+            }
+            let in_table = bytes[i] == b'|';
+            i += sep;
             if i < bytes.len() && bytes[i] == b'>' {
                 i += 1;
             }
-            try_value(i, *is_pw, &mut out);
+            try_value(i, *is_pw, in_table, &mut out);
         }
     }
 
@@ -353,6 +400,15 @@ fn token_ranges(line: &str) -> Vec<(usize, usize)> {
                     }
                 }
                 out.push((s, end));
+                k += 2;
+                continue;
+            }
+        }
+        // Google "AQ." keys: the dot splits the prefix from the rest.
+        if tok == "AQ" && k + 1 < spans.len() && spans[k + 1].0 == e + 1 && line.as_bytes()[e] == b'.' {
+            let e2 = spans[k + 1].1;
+            if e2 - e > 16 && line[e..e2].chars().any(|c| c.is_ascii_digit()) {
+                out.push((s, e2));
                 k += 2;
                 continue;
             }
@@ -478,13 +534,66 @@ pub fn guard_field(value: &str, stats: &mut GuardStats) -> String {
     }
 }
 
+/// The last gate for a map that is already rendered as JSON (also one made by an earlier build):
+/// looks at every string value and masks what is secret-shaped. Returns the text and the number of
+/// strings changed. Hash fields are left alone, paths are judged segment by segment, and the
+/// result is still valid JSON because a string with escapes is replaced as a whole.
+pub fn guard_rendered_json(json: &str) -> (String, usize) {
+    let bytes = json.as_bytes();
+    let mut out = String::with_capacity(json.len());
+    let mut hits = 0usize;
+    let mut key = String::new();
+    let (mut i, mut copied) = (0usize, 0usize);
+    while i < bytes.len() {
+        if bytes[i] != b'"' {
+            i += 1;
+            continue;
+        }
+        let start = i + 1;
+        let mut end = start;
+        while end < bytes.len() && bytes[end] != b'"' {
+            end += if bytes[end] == b'\\' { 2 } else { 1 };
+        }
+        if end >= bytes.len() {
+            break;
+        }
+        let s = &json[start..end];
+        i = end + 1;
+        let is_key = json[i..].trim_start().starts_with(':');
+        if is_key {
+            key = s.to_string();
+        }
+        let hash_or_key_name = !is_key && (key.ends_with("sha256") || key.ends_with("hash"));
+        let clean = if hash_or_key_name {
+            continue;
+        } else if !is_key && key.ends_with("path") {
+            s.split('/').map(|p| if is_secret_like(p) { REDACTED } else { p }).collect::<Vec<_>>().join("/")
+        } else if !is_secret_like(s) {
+            continue;
+        } else if s.contains('\\') {
+            REDACTED.to_string()
+        } else {
+            scrub_line(s, &mut GuardStats::default())
+        };
+        if clean != s {
+            out.push_str(&json[copied..start]);
+            out.push_str(&clean);
+            copied = end;
+            hits += 1;
+        }
+    }
+    out.push_str(&json[copied..]);
+    (out, hits)
+}
+
 /// Folders that exist to hold credentials.
 pub fn is_secret_dir_name(name: &str) -> bool {
     let lower = name.to_lowercase();
     matches!(
         lower.as_str(),
         "_keys" | "keys" | "userapi" | "_계정정보" | "계정정보" | "secrets" | "_secrets" | "credentials" | ".ssh" | ".aws" | ".gnupg"
-    )
+            | "api_keys" | "apikeys" | "api-keys" | "열쇠" | "비밀번호"
+    ) || is_secret_like(name)
 }
 
 /// Files that exist to hold credentials, judged by name only (the content is not opened).
@@ -492,7 +601,7 @@ pub fn is_secret_dir_name(name: &str) -> bool {
 /// their title — their text is scrubbed instead — unless the name itself carries a credential.
 pub fn is_secret_file_name(name: &str) -> bool {
     let lower = name.to_lowercase();
-    if lower.starts_with(".env") || lower == "env.txt" || lower == "id_rsa" || lower == "id_ed25519" {
+    if lower.starts_with(".env") || lower.contains(".env.") || lower == "env.txt" || lower == "id_rsa" || lower == "id_ed25519" {
         return true;
     }
     let (stem, ext) = match name.rsplit_once('.') {
@@ -501,12 +610,12 @@ pub fn is_secret_file_name(name: &str) -> bool {
     };
     let stem_lower = stem.to_lowercase();
     let bare = stem_lower.trim_start_matches('_').trim();
-    if matches!(bare, "mcp 열쇠" | "mcp_열쇠" | "mcp 문" | "바깥 접속" | "계정정보" | "userapi") {
+    if matches!(bare, "mcp 열쇠" | "mcp_열쇠" | "mcp 문" | "바깥 접속" | "계정정보" | "userapi" | "비밀번호" | "열쇠") {
         return true;
     }
     let is_data = matches!(ext.as_str(), "json" | "jsonl" | "txt" | "toml" | "yaml" | "yml" | "csv" | "tsv" | "ini" | "xml");
     if is_data {
-        for mark in ["credential", "secret", "token", "apikey", "api_key", "api-key", "password", "passwd", "비밀번호", "계정정보"] {
+        for mark in ["credential", "secret", "token", "apikey", "api_key", "api-key", "password", "passwd", "비밀번호", "계정정보", "열쇠", "service-account", "service_account", "keystore"] {
             if stem_lower.contains(mark) {
                 return true;
             }
@@ -597,6 +706,12 @@ mod tests {
             "암호화: 켜짐상태입니다",
             "https://example.com/docs/page",
             "task-management-system-overview",
+            "| token | string | 설명 |",
+            "| password | required |",
+            "**열쇠**: 자격 증명 관리자에 둡니다",
+            "API 키: GEMINI_API_KEY",
+            "password: \"${DB_PASSWORD}\"",
+            "sk-learn-pipeline-overview",
         ] {
             assert!(!is_secret_like(ok), "false positive on: {}", ok);
         }
@@ -612,10 +727,51 @@ mod tests {
         assert!(is_secret_path("x/client_secret.json"));
         assert!(is_secret_path("x/credentials.json"));
         assert!(is_secret_path("05_프로젝트 목록/_MCP 문.json"));
+        assert!(is_secret_path("prod.env.txt"));
+        assert!(is_secret_path("x/service-account.json"));
+        assert!(is_secret_path("안내/_MCP 열쇠 사본.txt"));
+        assert!(is_secret_path("작업/비밀번호.md"));
+        assert!(is_secret_path(&format!("{}/x.md", fake("ghp_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4"))));
         assert!(!is_secret_path("0-00BB0036_MCP 열쇠 · 허가서 기록.md"));
         assert!(!is_secret_path("docs/password 정책 안내.md"));
         assert!(!is_secret_path("docs/02 열쇠 쓰는 법.md"));
         assert!(!is_secret_path("src/tokenizer.rs"));
         assert!(!is_secret_path("notes/note1.md"));
+    }
+
+    #[test]
+    fn korean_labels_tables_and_bold_are_redacted() {
+        let v = fake("abcd1234", "efgh5678");
+        for line in ["API 키: @", "API키=@", "열쇠: `@`", "비번: @", "**비밀번호**: @", "**비밀번호:** @", "| 비밀번호 | @ |", "password： @", "secret_key = @"] {
+            let mut st = GuardStats::default();
+            let out = scrub_text(&line.replace('@', &v), &mut st);
+            assert!(!out.contains(&v), "missed: {}", line);
+        }
+        assert!(is_secret_like(&format!("\"password\": \"{}\"", fake("p(ss)", "w0rd!"))));
+        assert!(is_secret_like(&fake("xai-", "Zk93Qm71Xw55Rt02Lp84")));
+    }
+
+    #[test]
+    fn a_rendered_map_is_masked_without_breaking_it() {
+        let k = fake("ghp_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4");
+        let sha = "9f86d081884c7d659a2feaa0c55ad0159f86d081884c7d659a2feaa0c55ad015";
+        let json = format!(
+            "{{\"root_sha256\":\"{s}\",\"rel_path\":\"a/{k}/b.md\",\"label\":\"x {k}\",\"note\":\"a \\\"{k}\\\" b\",\"n\":1,\"list\":[\"ok\",\"{k}\"]}}",
+            s = sha, k = k
+        );
+        let (out, hits) = guard_rendered_json(&json);
+        assert_eq!(hits, 4);
+        assert!(!out.contains(&k) && out.contains(sha) && out.contains("b.md"));
+        assert!(crate::json_min::parse_json(&out).is_ok());
+        assert_eq!(guard_rendered_json(&out), (out.clone(), 0));
+    }
+
+    #[test]
+    fn both_copies_of_this_file_are_the_same() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let read = |p: &str| std::fs::read_to_string(root.join(p)).map(|s| s.replace("\r\n", "\n"));
+        if let (Ok(a), Ok(b)) = (read("engine_rust/src/secret_guard.rs"), read("standalone_cli/src/secret_guard.rs")) {
+            assert!(a == b, "copy one secret_guard.rs over the other");
+        }
     }
 }

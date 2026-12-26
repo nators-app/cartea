@@ -715,6 +715,8 @@ fn build_generic_map_core(
         edge_json.join(",\n")
     );
 
+    // secret_guard: file names, ids and anything assembled above pass the same gate as the text.
+    let (out_json, _) = secret_guard::guard_rendered_json(&out_json);
     fs::write(out_file, &out_json).map_err(|e| format!("WRITE_ERROR: {}", e))?;
     Ok(out_json)
 }
@@ -812,6 +814,7 @@ pub fn compile_generic_studio_bundle(
 }
 
 pub fn render_generic_map_report_md(map_json: &str, map_title: &str) -> String {
+    let map_title = &secret_guard::guard_field(map_title, &mut GuardStats::default());
     let mut out = String::new();
     out.push_str(&format!("# CARTEA_REPORT: {}\n\n", map_title));
     let Ok(val) = parse_json(map_json) else {
@@ -851,6 +854,7 @@ pub fn render_generic_map_studio_html(
     map_title: &str,
     csrf_token: Option<&str>,
 ) -> String {
+    let map_title = &secret_guard::guard_field(map_title, &mut GuardStats::default());
     let safe_json = map_json.replace("</script", "<\\/script");
     let safe_title = html_escape(map_title);
     let token_js = match csrf_token {

@@ -88,13 +88,19 @@ fn load_or_compile_generic_studio(
     if !force_rebuild && src_hint.is_none() && existing_map_file.is_file() {
         if let Ok(existing_json) = fs::read_to_string(&existing_map_file) {
             if parse_json(&existing_json).is_ok() {
-                return Ok((existing_json, title));
+                // secret_guard: a map made by an earlier build may still carry a credential.
+                // It is shown masked; the file itself changes only when the map is rebuilt.
+                let (shown, hits) = cartea::secret_guard::guard_rendered_json(&existing_json);
+                if hits > 0 {
+                    eprintln!("[secret_guard] {}: {} credential-shaped value(s) masked. Rebuild this map.", existing_map_file.display(), hits);
+                }
+                return Ok((shown, title));
             }
         }
     }
 
     let prev_nonempty = if scan_dir == out_dir && src_hint.is_none() && existing_map_file.is_file() {
-        fs::read_to_string(&existing_map_file).ok().filter(|txt| {
+        fs::read_to_string(&existing_map_file).ok().map(|txt| cartea::secret_guard::guard_rendered_json(&txt).0).filter(|txt| {
             parse_json(txt)
                 .ok()
                 .and_then(|v| v.get("stats").map(|s| s.get_i64("sheets") > 0))
