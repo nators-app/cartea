@@ -6,6 +6,7 @@ pub mod json_min;
 pub mod map_guard;
 #[path = "../../find_cli/src/security.rs"]
 mod security;
+pub mod secret_guard;
 pub mod sha256_min;
 
 pub const STANDALONE_ENGINE_DESC: &str =

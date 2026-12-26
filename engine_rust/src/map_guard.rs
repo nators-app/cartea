@@ -171,13 +171,17 @@ impl MapGuard {
             && !self.ignored(&abs)
             && self.is_clean(rel);
         if !ok {
-            self.skipped += 1;
-            if self.skipped_names.len() < MAX_SKIPPED_NAMES {
-                let name = self.scrub(rel, false).0;
-                self.skipped_names.push(name);
-            }
+            self.note_skipped(rel);
         }
         ok
+    }
+
+    pub fn note_skipped(&mut self, rel: &str) {
+        self.skipped += 1;
+        if self.skipped_names.len() < MAX_SKIPPED_NAMES {
+            let name = self.scrub(rel, false).0;
+            self.skipped_names.push(name);
+        }
     }
 
     /// 무엇이 빠졌는지 말없이 넘어가지 않는다(표준 오류에만 적는다).

@@ -3,6 +3,7 @@ pub mod json_min;
 pub mod map_guard;
 #[path = "../../find_cli/src/security.rs"]
 mod security;
+pub mod secret_guard;
 pub mod sha256_min;
 
 use json_min::{html_escape, json_escape, parse_json, JsonVal};
@@ -1551,7 +1552,8 @@ impl KnowledgeGraph {
                         .split(',')
                         .take(12)
                         .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
+                        // secret_guard: a CSV header cell that looks like a credential is not copied into the graph.
+                        .filter(|s| !s.is_empty() && !secret_guard::is_secret_like(s))
                         .collect();
                     let (layer, pillar) = matched_slots
                         .first()
@@ -1622,7 +1624,7 @@ impl KnowledgeGraph {
                     ];
                     if let Some(first_line) = content.lines().find(|l| l.trim().starts_with('{')) {
                         if let Ok(JsonVal::Obj(map)) = parse_json(first_line) {
-                            for k in map.keys().take(8) {
+                            for k in map.keys().filter(|k| !secret_guard::is_secret_like(k)).take(8) {
                                 cols.push(format!("필드: {}", k));
                             }
                         }
@@ -1734,6 +1736,7 @@ impl KnowledgeGraph {
                                 && !cand.contains('/')
                                 && !cand.contains('\\')
                                 && !extracted_terms.iter().any(|x| x.eq_ignore_ascii_case(cand))
+                                && !secret_guard::is_secret_like(cand)
                             {
                                 extracted_terms.push(cand.to_string());
                                 if extracted_terms.len() >= 8 {
