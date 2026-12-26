@@ -92,7 +92,8 @@ fn a_map_from_an_earlier_build_is_masked_when_opened() {
     let _ = viewer.wait();
     assert!(page.contains("200 OK") && page.contains("SH-0001"), "the earlier map must still open");
     assert!(!page.contains(&k), "an earlier map was served with a planted value");
-    assert_eq!(fs::read_to_string(&map).unwrap(), old, "opening must not rewrite the file");
+    let on_disk = fs::read_to_string(&map).unwrap();
+    assert!(!on_disk.contains(&k) && on_disk.contains("SH-0001"), "the file keeps its nodes and loses the value");
     let (shown, hits) = cartea::secret_guard::guard_rendered_json(&old);
     assert_eq!(hits, 1);
     assert!(!shown.contains(&k));

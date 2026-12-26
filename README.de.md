@@ -4,7 +4,7 @@ Sprache: [English](README.md) | [한국어](README.ko.md) | [日本語](README.j
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Engine: Pure Rust Stdlib](https://img.shields.io/badge/Engine-Pure%20Rust%20Stdlib-orange.svg)
-![Context Map: Cartea v0.3.0](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.0-blue.svg)
+![Context Map: Cartea v0.3.1](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.1-blue.svg)
 ![Search Shield: cartea-sec/1](https://img.shields.io/badge/Search%20Shield-cartea--sec%2F1-red.svg)
 ![Adapters: Rust · Python · C#](https://img.shields.io/badge/Adapters-Rust%20%C2%B7%20Python%20%C2%B7%20C%23-purple.svg)
 
@@ -41,9 +41,9 @@ Je mehr Dateien ein Projekt enthält, desto schwerer ist zu erkennen, wo etwas l
 
 ```text
 Cartea
-|-- cartea             v0.3.0   Haupt-Engine zum Erstellen der Karte
-|-- cartea-standalone  v0.2.0   Eigenständige CLI
-|-- cartea-find        v0.1.2   Cartea Finder zum Durchsuchen der Karte
+|-- cartea             v0.3.1   Haupt-Engine zum Erstellen der Karte
+|-- cartea-standalone  v0.2.1   Eigenständige CLI
+|-- cartea-find        v0.1.3   Cartea Finder zum Durchsuchen der Karte
 |-- adapters
 |   |-- rust                    Adapter für Rust
 |   |-- python                  Adapter für Python
@@ -92,11 +92,19 @@ Alle drei Programme verwenden nur die Rust-Standardbibliothek und benötigen kei
 
 | Quellcode | Befehl | Version | Zweck |
 |---|---|---|---|
-| `engine_rust` | `cartea` | v0.3.0 | Karte erstellen |
-| `standalone_cli` | `cartea-standalone` | v0.2.0 | Nutzung als eigenständige CLI |
-| `find_cli` | `cartea-find` | v0.1.2 | Karte durchsuchen |
+| `engine_rust` | `cartea` | v0.3.1 | Karte erstellen |
+| `standalone_cli` | `cartea-standalone` | v0.2.1 | Nutzung als eigenständige CLI |
+| `find_cli` | `cartea-find` | v0.1.3 | Karte durchsuchen |
 
 Die verfügbaren Argumente findest du in der Hilfe und im Quellcode des jeweiligen Programms.
+
+---
+
+### Schutz vor Geheimnissen in der Karte (`cartea-map-guard/2`)
+
+Vor dem Erstellen der Karte werden `.env`- und Schlüsseldateien ausgelassen und Werte maskiert, die wie Schlüssel oder Passwörter aussehen. Direkt vor dem Schreiben wird erneut geprüft; bleibt ein verdächtiger Wert übrig, wird nichts geschrieben. Weitere Ausnahmen stehen zeilenweise in `.carteaignore` (z. B. `drafts/`, `*.log`).
+
+**Grenze:** Ein kurzes Passwort ohne Bezeichnung daneben wird nicht erkannt. Solche Dateien bitte über `.carteaignore` ausschließen.
 
 ---
 

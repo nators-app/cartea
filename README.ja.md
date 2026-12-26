@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Engine: Pure Rust Stdlib](https://img.shields.io/badge/Engine-Pure%20Rust%20Stdlib-orange.svg)
-![Context Map: Cartea v0.3.0](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.0-blue.svg)
+![Context Map: Cartea v0.3.1](https://img.shields.io/badge/Context%20Map-Cartea%20v0.3.1-blue.svg)
 ![Search Shield: cartea-sec/1](https://img.shields.io/badge/Search%20Shield-cartea--sec%2F1-red.svg)
 ![Adapters: Rust · Python · C#](https://img.shields.io/badge/Adapters-Rust%20%C2%B7%20Python%20%C2%B7%20C%23-purple.svg)
 
@@ -41,9 +41,9 @@
 
 ```text
 Cartea
-|-- cartea             v0.3.0   地図を作成するメインエンジン
-|-- cartea-standalone  v0.2.0   単体で動作する CLI
-|-- cartea-find        v0.1.2   地図を検索する Cartea Finder
+|-- cartea             v0.3.1   地図を作成するメインエンジン
+|-- cartea-standalone  v0.2.1   単体で動作する CLI
+|-- cartea-find        v0.1.3   地図を検索する Cartea Finder
 |-- adapters
 |   |-- rust                    Rust 用アダプター
 |   |-- python                  Python 用アダプター
@@ -92,11 +92,19 @@ Cartea は、個々のまとまりをニューロン、その間のつながり�
 
 | ソース | コマンド | バージョン | 用途 |
 |---|---|---|---|
-| `engine_rust` | `cartea` | v0.3.0 | 地図の作成 |
-| `standalone_cli` | `cartea-standalone` | v0.2.0 | 単体の CLI としての利用 |
-| `find_cli` | `cartea-find` | v0.1.2 | 地図の検索 |
+| `engine_rust` | `cartea` | v0.3.1 | 地図の作成 |
+| `standalone_cli` | `cartea-standalone` | v0.2.1 | 単体の CLI としての利用 |
+| `find_cli` | `cartea-find` | v0.1.3 | 地図の検索 |
 
 使用できる引数は、各プログラムのヘルプとソースで確認してください。
+
+---
+
+### 地図に秘密情報を入れないための保護（`cartea-map-guard/2`）
+
+地図を作成する前に、`.env` や鍵ファイルを除外し、鍵やパスワードらしい値を伏せ字にします。書き込みの直前にもう一度確認し、疑わしい値が残っていれば何も書き込みません。追加で除外したいものは `.carteaignore` に 1 行ずつ書きます（例: `drafts/`、`*.log`）。
+
+**制限:** ラベルのない短いパスワードは検出できません。そのようなファイルは `.carteaignore` で除外してください。
 
 ---
 
