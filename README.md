@@ -144,6 +144,7 @@ All three programs use only the Rust standard library, so there are no third-par
 - **WebUI Studio:** explore the map in a browser.
 - **`synapse-trace` CLI:** follow connections from the terminal.
 - **MCP server:** lets AI tools that support the Model Context Protocol use Cartea.
+- **Map secret guard (`secret_guard` v1):** credential-shaped text is replaced with `[REDACTED]` before headings and terms are copied into the map, and credential stores are left out by name. Rebuild maps made by earlier builds. See [docs/SECURITY_MAP_SECRET_GUARD.md](docs/SECURITY_MAP_SECRET_GUARD.md).
 
 ### `cartea-standalone` v0.2.0
 

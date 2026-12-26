@@ -144,6 +144,7 @@ cartea/
 - **WebUI Studio:** 브라우저에서 지도를 살펴봅니다.
 - **`synapse-trace` CLI:** 터미널에서 연결을 따라갑니다.
 - **MCP 서버:** MCP(Model Context Protocol)를 지원하는 AI 도구에서 Cartea를 쓸 수 있게 해 줍니다.
+- **지도 열쇠 가림 (`secret_guard` v1):** 제목과 낱말을 지도에 베끼기 전에 열쇠 꼴 글자를 `[REDACTED]`로 바꾸고, 열쇠를 담는 파일과 폴더는 이름으로 걸러 지도에 싣지 않습니다. 앞 판으로 만든 지도는 다시 만들어야 합니다. [docs/SECURITY_MAP_SECRET_GUARD.md](docs/SECURITY_MAP_SECRET_GUARD.md) 참고.
 
 ### `cartea-standalone` v0.2.0
 

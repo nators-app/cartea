@@ -1,4 +1,5 @@
 use crate::json_min::{json_escape, parse_json};
+use crate::secret_guard::{self, GuardStats};
 use crate::sha256_min::{sha256_bytes, sha256_str};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -192,7 +193,12 @@ fn extract_terms_from_text(text: &str) -> Vec<String> {
         }
     }
 
-    found.into_iter().take(24).collect()
+    // secret_guard: a credential (or the marker left where one was) is never a map term.
+    found
+        .into_iter()
+        .filter(|t| !t.contains(secret_guard::REDACTED) && !secret_guard::is_secret_like(t))
+        .take(24)
+        .collect()
 }
 
 fn split_sections(text: &str, ext: &str, fallback_title: &str) -> Vec<(String, usize, usize, String)> {
@@ -293,6 +299,12 @@ pub fn compile_generic_map_in_root(
     collect_files_strictly_in_root(&canon_root, &canon_root, existing_out_canon.as_deref(), &mut files);
     files.sort_by(|a, b| a.0.cmp(&b.0));
 
+    // secret_guard: credential stores never become sheets (judged by name; content is not opened).
+    let mut guard = GuardStats::default();
+    let files_before_guard = files.len();
+    files.retain(|(rel, _)| !secret_guard::is_secret_path(rel));
+    guard.skipped_files = files_before_guard - files.len();
+
     let mut sheets: Vec<GenericSheet> = Vec::new();
     let mut nodes: Vec<GenericNode> = Vec::new();
     let mut edges: Vec<GenericEdge> = Vec::new();
@@ -336,7 +348,8 @@ pub fn compile_generic_map_in_root(
             .to_string();
         filename_to_sheet.insert(fname.clone(), sheet_id.clone());
 
-        let text = String::from_utf8_lossy(&raw_bytes).to_string();
+        // secret_guard: neutralise secret-shaped text before headings / terms are lifted into the map.
+        let text = secret_guard::scrub_text(&String::from_utf8_lossy(&raw_bytes), &mut guard);
         let ext = full_path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let sheet_terms = extract_terms_from_text(&text);
 
@@ -482,6 +495,19 @@ pub fn compile_generic_map_in_root(
         })
         .collect();
 
+    // secret_guard: last gate — every string that leaves for the map file is checked once more.
+    for n in nodes.iter_mut() {
+        n.label = secret_guard::guard_field(&n.label, &mut guard);
+        for a in n.aliases.iter_mut() {
+            *a = secret_guard::guard_field(a, &mut guard);
+        }
+        if n.kind != "term" {
+            for k in n.keywords.iter_mut() {
+                *k = secret_guard::guard_field(k, &mut guard);
+            }
+        }
+    }
+
     let node_json: Vec<String> = nodes
         .iter()
         .map(|n| {
@@ -515,12 +541,15 @@ pub fn compile_generic_map_in_root(
         .collect();
 
     let out_json = format!(
-        "{{\n  \"format\": \"cartea-generic-map-v1\",\n  \"engine\": \"cartea (independent pure-Rust stdlib knowledge-map engine; inspired by Graphify MIT; no Graphify code included)\",\n  \"root_sha256\": \"{}\",\n  \"stats\": {{\"sheets\": {}, \"nodes\": {}, \"edges\": {}, \"changed_sheets\": {}}},\n  \"sheets\": [\n{}\n  ],\n  \"nodes\": [\n{}\n  ],\n  \"edges\": [\n{}\n  ]\n}}\n",
+        "{{\n  \"format\": \"cartea-generic-map-v1\",\n  \"engine\": \"cartea (independent pure-Rust stdlib knowledge-map engine; inspired by Graphify MIT; no Graphify code included)\",\n  \"root_sha256\": \"{}\",\n  \"stats\": {{\"sheets\": {}, \"nodes\": {}, \"edges\": {}, \"changed_sheets\": {}, \"secret_guard\": \"{}\", \"redacted_secrets\": {}, \"skipped_secret_files\": {}}},\n  \"sheets\": [\n{}\n  ],\n  \"nodes\": [\n{}\n  ],\n  \"edges\": [\n{}\n  ]\n}}\n",
         json_escape(&root_sha256),
         sheets.len(),
         nodes.len(),
         dedup_edges.len(),
         changed_cnt,
+        secret_guard::GUARD_VERSION,
+        guard.redacted,
+        guard.skipped_files,
         sheet_json.join(",\n"),
         node_json.join(",\n"),
         edge_json.join(",\n")

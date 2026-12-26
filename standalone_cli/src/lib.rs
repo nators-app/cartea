@@ -2,6 +2,7 @@
 
 pub mod generic_map;
 pub mod json_min;
+pub mod secret_guard;
 pub mod sha256_min;
 
 pub const STANDALONE_ENGINE_DESC: &str =
