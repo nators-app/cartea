@@ -1424,9 +1424,14 @@ impl KnowledgeGraph {
         let mut candidates: Vec<(PathBuf, UploadKind)> = Vec::new();
         collect_upload_candidates(allowed_root, scan_root, graph_dir, excludes, 0, 3, &mut candidates);
         candidates.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut guard = secret_guard::GuardStats::default();
 
         for (path, ukind) in candidates {
             let rel_label = to_relative_posix_path(allowed_root, &path);
+            // secret_guard: credential stores are left out of this graph by name, as in the generic map.
+            if secret_guard::is_secret_path(&rel_label) {
+                continue;
+            }
             match ukind {
                 UploadKind::EpisodeDir => {
                     let dir_name = path
@@ -1438,7 +1443,7 @@ impl KnowledgeGraph {
                     if self.nodes.iter().any(|n| n.id == node_id) {
                         continue;
                     }
-                    let combined_text = read_episode_combined_text(allowed_root, &path);
+                    let combined_text = secret_guard::scrub_text(&read_episode_combined_text(allowed_root, &path), &mut guard);
                     let chash = sha256_str(&combined_text);
                     let sheet_no = self.sheets.len() + 1;
                     self.sheets.push(SheetRecord {
@@ -1518,6 +1523,7 @@ impl KnowledgeGraph {
                     }
                     let Ok(content) = fs::read_to_string(&path) else { continue };
                     let chash = sha256_str(&content);
+                    let content = secret_guard::scrub_text(&content, &mut guard);
                     let sheet_no = self.sheets.len() + 1;
                     self.sheets.push(SheetRecord {
                         sheet_no,
@@ -1589,7 +1595,7 @@ impl KnowledgeGraph {
                     }
                     let Ok(raw_b) = fs::read(&path) else { continue };
                     let chash = sha256_bytes(&raw_b);
-                    let content = String::from_utf8_lossy(&raw_b);
+                    let content = secret_guard::scrub_text(&String::from_utf8_lossy(&raw_b), &mut guard);
                     let line_cnt = content.lines().filter(|l| !l.trim().is_empty()).count();
                     let sheet_no = self.sheets.len() + 1;
                     self.sheets.push(SheetRecord {
@@ -1691,7 +1697,7 @@ impl KnowledgeGraph {
                     }
                     let Ok(raw_b) = fs::read(&path) else { continue };
                     let chash = sha256_bytes(&raw_b);
-                    let content = String::from_utf8_lossy(&raw_b);
+                    let content = secret_guard::scrub_text(&String::from_utf8_lossy(&raw_b), &mut guard);
                     let line_cnt = content.lines().count().max(1);
                     let sheet_no = self.sheets.len() + 1;
                     self.sheets.push(SheetRecord {
@@ -1707,7 +1713,7 @@ impl KnowledgeGraph {
                         format!("sha256: {}", &chash[..16]),
                     ];
                     let mut extracted_terms: Vec<String> = Vec::new();
-                    let mut rest = content.as_ref();
+                    let mut rest = content.as_str();
                     while let Some(s) = rest.find('`') {
                         let after = &rest[s + 1..];
                         if let Some(e) = after.find('`') {
@@ -1719,6 +1725,7 @@ impl KnowledgeGraph {
                                 && !cand.contains('\\')
                                 && !extracted_terms.iter().any(|x| x.eq_ignore_ascii_case(cand))
                                 && !secret_guard::is_secret_like(cand)
+                                && !cand.contains(secret_guard::REDACTED)
                             {
                                 extracted_terms.push(cand.to_string());
                                 if extracted_terms.len() >= 8 {
@@ -1819,7 +1826,7 @@ impl KnowledgeGraph {
     }
 
     pub fn from_compiled_graph_json(graph_json_str: &str) -> Result<Self, String> {
-        let root = parse_json(graph_json_str)?;
+        let root = parse_json(&secret_guard::guard_rendered_json(graph_json_str).0)?;
         let mut sheets = Vec::new();
         let mut nodes = Vec::new();
         let mut edges = Vec::new();
@@ -1982,8 +1989,9 @@ impl KnowledgeGraph {
         slots_json_str: &str,
         map_meta: AnchorMeta,
     ) -> Result<Self, String> {
-        let schema_val = parse_json(schema_json_str)?;
-        let slots_val = parse_json(slots_json_str)?;
+        // secret_guard: the dataset text is masked before any of it becomes a node.
+        let schema_val = parse_json(&secret_guard::guard_rendered_json(schema_json_str).0)?;
+        let slots_val = parse_json(&secret_guard::guard_rendered_json(slots_json_str).0)?;
 
         let is_quarantine = map_meta.partition_kind == "contamination_quarantine"
             || map_meta.synapse_mode != "open"

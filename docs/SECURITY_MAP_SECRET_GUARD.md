@@ -25,22 +25,35 @@ The map reports what the guard did, without the values:
 
 ```json
 "stats": {"sheets": 2, "nodes": 9, "edges": 11, "changed_sheets": 2,
-          "secret_guard": "v1", "redacted_secrets": 6, "skipped_secret_files": 3}
+          "secret_guard": "v2", "redacted_secrets": 6, "skipped_secret_files": 3}
 ```
+
+A follow-up red-team pass over the first version closed the paths it had left open:
+
+- **The `cartea` course graph** (`graph.latest.json`) now skips credential stores by name and scrubs text before reading it, like the generic map. Before, `_Keys/` and `credentials.json` were still listed there, and a key in a file name came through.
+- **A key in a folder name or in the map title** no longer reaches the map, the Studio HTML or the report.
+- **Maps made by earlier builds** are masked when `cartea` opens them (`guard_rendered_json`), with a note to rebuild. The file on disk is not changed until it is rebuilt.
+- **Labels**: `API 키`, `열쇠`, `비번`, `secret_key`, bold labels (`**비밀번호**: ...`), Markdown table rows and the full-width colon `：`.
+- **Shapes and names**: `xai-`, `gsk_`, `AQ.`; `prod.env.txt`, `service-account.json`, `keystore.json`, `비밀번호.md`, copies of `_MCP 열쇠.txt`.
+- **Dataset files** (`schema.json`, `slots.json`, a compiled graph) are masked before they become nodes, and the copies `compile` keeps in `.Old/` and `_builtin_sources/` are masked too.
+- **A credential folder as the source** (`--source docs/_Keys`) is refused.
+- **Values beside a label without `=` or `:`** (`비밀번호 ...`, a value under a `## Token` heading, a table cell, a CSV column) are masked. Of 100 made-up 10-character values per form, all 100 stayed in the map before and 0 to 3 stay now.
+- **Final gate**: the finished JSON is checked once more as a whole, so file names and ids pass the same gate as the text.
 
 In `cartea` (engine) the same check is applied to CSV header cells, JSONL field names and backtick keywords collected into `graph.latest.json`.
 
 ## What it does not do
 
-- It is a heuristic. A short, low-entropy password written with no label next to it (`my pass is tiger`) is not recognised. Keep credentials out of documents; the guard is the second line, not the first.
-- It does not clean maps that already exist. **Rebuild every map** made by an earlier build, and treat any key that was in one as exposed: reissue it at the provider.
+- It is a heuristic. A short, low-entropy password written with no label next to it (`my pass is tiger`) is not recognised, nor is one told in a sentence (`비밀번호는 ...`). Keep credentials out of documents; the guard is the second line, not the first.
+- It does not clean map files that already exist on disk (opening one in `cartea` only masks what is shown). **Rebuild every map** made by an earlier build, and treat any key that was in one as exposed: reissue it at the provider.
 - The per-file `sha256` is still computed from the original bytes (change detection needs it). Section hashes are computed from the scrubbed text.
 - A file whose *name* carries a credential is left out of the map entirely.
-- `cartea-find` is unchanged; it has its own `cartea-sec/1` scrub at index time.
+- `cartea-find` keeps its own `cartea-sec/1` scrub at index time; only `xai-`, `AQ.`, `_keys`, `userapi` and `계정정보` were added to its lists.
 - The guard never prints or logs the value it removed.
 
 ## How it is tested
 
 - Unit tests in `secret_guard.rs` (redaction, PEM, JWT, hex, base64, name rules, and a list of ordinary terms that must survive).
 - `tests/redteam_map_secrets.rs` in both crates: plants a credential-shaped string in each channel (heading, backtick, corner bracket, env assignment, JSON key, password line, credential folder, key file, file name), builds the map and asserts none is present in the returned JSON or on disk, while ordinary terms and headings remain.
+- `engine_rust/tests/redteam_map_gaps.rs`: folder names, titles, the course graph, dataset files and their copies, a credential folder as the source, and maps made by earlier builds. A unit test fails when the two copies of `secret_guard.rs` drift apart.
 - All fixtures are assembled at run time, so the repository contains no credential-shaped literal and `pioneer-sec-audit scan .` stays at 0 findings.

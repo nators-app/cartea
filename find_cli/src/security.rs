@@ -62,7 +62,9 @@ const DENY_PREFIXES: [&str; 5] = [
     "service-account",
 ];
 
-const DENY_EXACT: [&str; 16] = [
+const DENY_EXACT: [&str; 18] = [
+    "_keys",
+    "userapi",
     ".env",
     ".npmrc",
     ".netrc",
@@ -81,7 +83,8 @@ const DENY_EXACT: [&str; 16] = [
     ".claude",
 ];
 
-const DENY_CONTAINS: [&str; 8] = [
+const DENY_CONTAINS: [&str; 9] = [
+    "계정정보",
     "열쇠",
     "비밀번호",
     "비공개",
@@ -101,7 +104,9 @@ const ANCHORS: [&str; 2] = ["cartea.anchor.json", "graphify.anchor.json"];
 
 /// (접두어, 뒤따르는 최소 글자 수, 엄격 여부).
 /// 엄격: 왼쪽 단어 경계가 필요하고, 숫자·대문자가 있거나 20자 이상이어야 한다.
-const SECRET_PREFIXES: [(&str, usize, bool); 19] = [
+const SECRET_PREFIXES: [(&str, usize, bool); 21] = [
+    ("xai-", 16, true),
+    ("AQ.", 20, true),
     ("gbk_", 4, false),
     ("sk-", 8, true),
     ("ghp_", 4, false),

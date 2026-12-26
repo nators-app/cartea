@@ -67,7 +67,7 @@ fn redteam_planted_secrets_never_reach_the_map() {
     assert!(on_disk.contains("plain_key"));
     let v = parse_json(&on_disk).expect("valid json");
     let st = v.get("stats").expect("stats");
-    assert_eq!(st.get_str("secret_guard"), "v1");
+    assert_eq!(st.get_str("secret_guard"), "v2");
     assert!(st.get_i64("redacted_secrets") >= 5, "redactions must be counted");
     assert_eq!(st.get_i64("skipped_secret_files"), 3);
     assert_eq!(st.get_i64("sheets"), 2);
